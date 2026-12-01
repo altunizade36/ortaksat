@@ -34,6 +34,7 @@ import { shareOrCopy } from "@/lib/share";
 import { showToast } from "@/lib/toast";
 import { moneyIn } from "@/lib/format";
 import type { Listing, Review, User } from "@/lib/types";
+import { headingLevel } from "@/lib/heading";
 import {
   MobileBottomNav,
   MobileButton,
@@ -434,7 +435,7 @@ export function MobileSellerStore({ id }: { id: string }) {
             <UserAvatar uri={seller.avatar} name={seller.name} size={83} />
           </View>
           <View style={{ flex: 1, paddingTop: 38, gap: 5 }}>
-            <Text
+            <Text accessibilityRole="header" {...headingLevel(1)}
               style={{ fontSize: 23, fontWeight: "800", color: mobile.ink }}
             >
               {seller.name} {seller.verifiedIdentity ? "✓" : ""}

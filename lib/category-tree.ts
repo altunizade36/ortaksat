@@ -35,7 +35,7 @@ const SLUG_CACHE = new Map<string, string>();
 // Türkçe/aksanlı harf → ASCII kod (slug için). Liste dışı ASCII-dışı karakter ayırıcı ("-") sayılır.
 const SLUG_FOLD: Record<string, number> = {
   "ç": 99, "Ç": 99, "ğ": 103, "Ğ": 103, "ı": 105, "İ": 105, "ö": 111, "Ö": 111, "ş": 115, "Ş": 115,
-  "ü": 117, "Ü": 117, "â": 97, "Â": 97, "î": 105, "Î": 105, "û": 117, "Û": 117
+  "ü": 117, "Ü": 117, "â": 97, "Â": 97, "î": 105, "Î": 105, "û": 117, "Û": 117 // encoding-ok
 };
 const PLUS_CODES = [45, 112, 108, 117, 115, 45]; // "-plus-"
 function sl(value: string) {

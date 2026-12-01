@@ -9,6 +9,7 @@ import { MobileBottomNav, MobileScreen } from "@/components/mobile/ui";
 import { isMobileApp } from "@/lib/mobile-app";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 
+import { headingLevel } from "@/lib/heading";
 export function InformationPage({ title, intro, path, seoTitle, icon = "information-outline", children }: {
   title: string; intro: string; path: string;
   seoTitle?: string; icon?: keyof typeof Icon.glyphMap; children: ReactNode;
@@ -19,7 +20,7 @@ export function InformationPage({ title, intro, path, seoTitle, icon = "informat
     <Seo title={seoTitle || `${title} | OrtakSat`} description={intro} path={path} />
     <View style={{ borderRadius: 20, padding: 22, backgroundColor: "#EAEFFA", borderWidth: 1, borderColor: "#CBD6EF", gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}><Icon name={icon} size={25} color={colors.primaryDark} /><Text style={{ color: colors.primaryDark, fontSize: 11, fontWeight: "800", letterSpacing: 1 }}>{t("BİLGİ VE DESTEK")}</Text></View>
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 28, fontWeight: "900", lineHeight: 35 }}>{t(title)}</Text>
+      <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, fontSize: 28, fontWeight: "900", lineHeight: 35 }}>{t(title)}</Text>
       <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>{t(intro)}</Text>
     </View>
     {children}

@@ -13,6 +13,7 @@ import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useIsWideWeb } from "@/lib/layout";
 import { openUrlSafe } from "@/lib/link";
 
+import { headingLevel } from "@/lib/heading";
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
 // Bu sayfadaki her madde ÇALIŞAN ve uçtan uca denenmiş bir özelliği anlatır (toplu ilan ekranı, XML bağlantısı,
@@ -80,7 +81,7 @@ export default function CorporateLandingPage() {
             <MaterialCommunityIcons name="domain" size={15} color="#FFFFFF" />
             <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "900" }}>{translateCopy("Kurumsal satıcılar ve e-ticaret markaları için", language)}</Text>
           </View>
-          <Text accessibilityRole="header" style={{ color: "#FFFFFF", fontSize: isWideWeb ? 34 : 26, fontWeight: "900", lineHeight: isWideWeb ? 40 : 31 }}>{translateCopy("Kataloğunu yükle, ürünlerini komisyonlu satış ağı tanıtsın", language)}</Text>
+          <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: "#FFFFFF", fontSize: isWideWeb ? 34 : 26, fontWeight: "900", lineHeight: isWideWeb ? 40 : 31 }}>{translateCopy("Kataloğunu yükle, ürünlerini komisyonlu satış ağı tanıtsın", language)}</Text>
           <Text style={{ color: "rgba(255,255,255,0.9)", fontSize: 15, fontWeight: "600", lineHeight: 23, maxWidth: 680 }}>
             {translateCopy("Ürün XML'ini ya da CSV dosyanı yükle, komisyonunu belirle. Ortaklar ürünlerini kendi çevresine tanıtır; sen yalnız satış gerçekleşince komisyon ödersin. Listeleme ücretsizdir.", language)}
           </Text>
@@ -106,7 +107,7 @@ export default function CorporateLandingPage() {
 
         {/* Özellikler */}
         <View style={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 21, fontWeight: "900" }}>{translateCopy("Kurumsal satıcılara neler sunuyoruz?", language)}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 21, fontWeight: "900" }}>{translateCopy("Kurumsal satıcılara neler sunuyoruz?", language)}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             {FEATURES.map((c) => (
               <View key={c.t} style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexBasis: 320, flexGrow: 1, gap: 6, minWidth: 0, padding: 16 }}>
@@ -120,7 +121,7 @@ export default function CorporateLandingPage() {
 
         {/* Adımlar */}
         <View style={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 21, fontWeight: "900" }}>{translateCopy("Dört adımda kataloğun yayında", language)}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 21, fontWeight: "900" }}>{translateCopy("Dört adımda kataloğun yayında", language)}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             {STEPS.map((s) => (
               <View key={s.t} style={{ backgroundColor: colors.primarySoft, borderRadius: 14, flexBasis: 230, flexGrow: 1, gap: 6, minWidth: 0, padding: 16 }}>
@@ -144,7 +145,7 @@ export default function CorporateLandingPage() {
 
         {/* SSS */}
         <View style={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>{translateCopy("Sık sorulan sorular", language)}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>{translateCopy("Sık sorulan sorular", language)}</Text>
           <View style={{ gap: 10 }}>
             {FAQ.map((item) => (
               <Accordion key={item.q} title={translateCopy(item.q, language)} icon="comment-question-outline">

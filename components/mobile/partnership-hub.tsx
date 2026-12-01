@@ -52,6 +52,7 @@ import {
   ms,
   useMobileLayout,
 } from "./ui";
+import { headingLevel } from "@/lib/heading";
 // Durum rengi: eskiden HER durum (reddedildi/sonlandırıldı dahil) marka mavisiyle yazılıyordu.
 const statusColor: Record<string, string> = {
   active: mobile.teal,
@@ -706,7 +707,7 @@ export function MobilePartnershipHub() {
         <>
           {isMobileApp && (
             <Text
-              accessibilityRole="header"
+              accessibilityRole="header" {...headingLevel(2)}
               style={{
                 color: mobile.ink,
                 fontSize: 25,

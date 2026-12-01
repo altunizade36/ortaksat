@@ -10,6 +10,7 @@ import { MobileBrand } from "@/components/mobile-brand";
 import { MaterialCommunityIcons as Icon } from "@/components/icons";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 
+import { headingLevel } from "@/lib/heading";
 type Props = {
   mode: "login" | "register";
   onModeChange: (mode: "login" | "register") => void;
@@ -133,7 +134,7 @@ export function MobileAuthLanding({ mode, onModeChange, onEmail, onGoogle, onApp
     <View testID="auth-panel" style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 24) }, tablet && { flex: 1, minWidth: 0, justifyContent: "center", marginTop: 0, borderRadius: 0, paddingHorizontal: 40, paddingVertical: 48 }]}>
       <View testID="auth-panel-content" style={{ width: "100%", maxWidth: 440, alignSelf: "center" }}>
       {form && onBack ? <Pressable accessibilityRole="button" accessibilityLabel={tr(Platform.OS === "web" ? "Girişe dön" : "Diğer giriş seçenekleri")} disabled={busy} onPress={onBack} style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, alignSelf: "flex-start", marginBottom: 8 }}><Icon name="chevron-left" size={21} color="#002D92"/><Text style={{ fontSize: 13, color: "#002D92", fontWeight: "600" }}>{tr(Platform.OS === "web" ? "Girişe dön" : "Diğer giriş seçenekleri")}</Text></Pressable> : null}
-      <Text accessibilityRole="header" style={s.title}>{tr(formTitle || (mode === "register" ? (business ? "Kurumsal hesap aç" : "Hesap aç") : "Giriş yap"))}</Text>
+      <Text accessibilityRole="header" {...headingLevel(1)} style={s.title}>{tr(formTitle || (mode === "register" ? (business ? "Kurumsal hesap aç" : "Hesap aç") : "Giriş yap"))}</Text>
       <Text style={s.subtitle}>{tr(!showTabs ? "E-posta adresini gir; şifreni yenilemek için doğrulama kodu gönderelim." : mode === "register" ? (business ? "İşletmen için ücretsiz hesap aç; mağazanı kur, ürünlerini tek tek, toplu ya da XML ile yükle." : "Ücretsiz hesabını oluştur. İlan ver veya satışa katkı sağlayarak komisyon kazan.") : "İlanlarını ve ortaklıklarını tek hesaptan yönet.")}</Text>
       {form ? <>
         <View style={{ gap: 14 }}>{form}</View>

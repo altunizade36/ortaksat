@@ -7,6 +7,7 @@ import { colors } from "@/components/colors";
 import { useStore } from "@/lib/use-store";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 
+import { headingLevel } from "@/lib/heading";
 type Item = { label: string; href: Href; icon: keyof typeof Icon.glyphMap };
 const discover: Item[] = [
   { label: "İlanları keşfet", href: "/explore", icon: "magnify" },
@@ -52,7 +53,7 @@ export function WebAccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   }
   return <View testID="web-account-menu" style={{ padding: 16, gap: 18, width: "100%", maxWidth: 640, alignSelf: "center" }}>
     <View style={{ backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, gap: 10 }}>
-      <Text accessibilityRole="header" numberOfLines={2} style={{ fontSize: 20, fontWeight: "800", color: colors.ink }}>{isAuthenticated ? currentUser.name : tr("OrtakSat’a hoş geldin")}</Text>
+      <Text accessibilityRole="header" {...headingLevel(2)} numberOfLines={2} style={{ fontSize: 20, fontWeight: "800", color: colors.ink }}>{isAuthenticated ? currentUser.name : tr("OrtakSat’a hoş geldin")}</Text>
       <Text style={{ fontSize: 13, lineHeight: 20, color: colors.muted }}>{tr("İlan ver, satış ortağı bul veya alıcı yönlendirerek komisyon kazan.")}</Text>
       {!isAuthenticated ? <View style={{ flexDirection: "row", gap: 8 }}>{[{ label: "Giriş yap", href: "/auth" }, { label: "Kayıt ol", href: "/auth?mode=register" }].map((entry, index) => <Link key={entry.label} href={entry.href as Href} asChild><Pressable onPress={onNavigate} style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: colors.primary, backgroundColor: index ? colors.surface : colors.primary }}><Text style={{ color: index ? colors.primaryDark : "#FFFFFF", fontWeight: "700", fontSize: 14 }}>{tr(entry.label)}</Text></Pressable></Link>)}</View> : null}
       <AppStoreMenuRow />

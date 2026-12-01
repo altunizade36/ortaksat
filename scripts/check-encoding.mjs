@@ -27,7 +27,8 @@ for (const file of files) {
   const text = readFileSync(file, "utf8");
   const lines = text.split(/\r?\n/);
   lines.forEach((line, index) => {
-    if (mojibakePattern.test(line)) {
+    // "encoding-ok" işaretli satır bilinçli (ör. şapkalı Â/Î/Û katlama tablosu) → atla.
+    if (mojibakePattern.test(line) && !line.includes("encoding-ok")) {
       failures.push(`${file}:${index + 1}: ${line.trim().slice(0, 160)}`);
     }
   });

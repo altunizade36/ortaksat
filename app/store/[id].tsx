@@ -38,6 +38,7 @@ import type { Listing, Review, User } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { isMobileApp } from "@/lib/mobile-app";
 import { MobileSellerStore } from "@/components/mobile/seller-store";
+import { headingLevel } from "@/lib/heading";
 
 type StoreFilter = "active" | "all" | "partner";
 type StoreSort = "store" | "new" | "priceAsc" | "priceDesc";
@@ -389,7 +390,7 @@ function StoreScreenLegacy() {
               </View>
               <View style={{ flex: 1, gap: 6, minWidth: 0, paddingTop: 6 }}>
                 <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-                  <Text style={{ color: colors.ink, fontSize: 24, fontWeight: "900" }}>{seller.name}</Text>
+                  <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, fontSize: 24, fontWeight: "900" }}>{seller.name}</Text>
                   {seller.verifiedIdentity ? <MaterialCommunityIcons name="check-decagram" size={22} color={colors.info} /> : null}
                 </View>
                 <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600", lineHeight: 19, maxWidth: 560 }}>{seller.bio || translateCopy("OrtakSat'ta güvenilir satıcı.", language)}</Text>
@@ -743,7 +744,7 @@ function StoreScreenLegacy() {
           </View>
           <View style={{ gap: 4 }}>
             <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
-              <Text selectable numberOfLines={2} style={{ color: colors.ink, flexShrink: 1, fontSize: 20, fontWeight: "900", lineHeight: 25 }}>{seller.name}</Text>
+              <Text selectable numberOfLines={2} accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, flexShrink: 1, fontSize: 20, fontWeight: "900", lineHeight: 25 }}>{seller.name}</Text>
               {seller.verifiedIdentity ? <MaterialCommunityIcons name="check-decagram" size={19} color={colors.info} /> : null}
             </View>
             <Text selectable numberOfLines={3} style={{ color: colors.muted, fontSize: 13, fontWeight: "600", lineHeight: 19 }}>

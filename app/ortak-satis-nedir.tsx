@@ -9,6 +9,7 @@ import { colors } from "@/components/colors";
 import { WebFooter } from "@/components/web-landing";
 import { useIsWideWeb } from "@/lib/layout";
 
+import { headingLevel } from "@/lib/heading";
 // CORNERSTONE / PILLAR sayfası — "ortak satış nedir", "satış ortaklığı nedir", "komisyonla satış
 // nasıl yapılır" gibi Sahibinden'in RAKİP OLMADIĞI niş, bilgi-amaçlı head-term'leri hedefler.
 // İçerik SSG'ye bake edilir (crawler okur); title/desc/FAQ JSON-LD seo-static ile enjekte edilir.
@@ -24,7 +25,7 @@ const FAQ: Array<{ q: string; a: string }> = [
 ];
 
 function H2({ children }: { children: ReactNode }) {
-  return <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "900", marginTop: 6 }}>{children}</Text>;
+  return <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 20, fontWeight: "900", marginTop: 6 }}>{children}</Text>;
 }
 function P({ children }: { children: ReactNode }) {
   return <Text style={{ color: colors.muted, fontSize: 15, fontWeight: "500", lineHeight: 23 }}>{children}</Text>;

@@ -121,7 +121,9 @@ export default function ListingDetailScreen() {
   // SAYFALI: 20'şer gelir ("Daha fazla değerlendirme göster" ekler); başlıktaki sayı ve özet TÜM
   // yorumlardan hesaplanır (eskiden tek istekte en fazla 100 yorum çekiliyordu).
   const localReviewCount = reviews.reduce((n, r) => (r.listingId === id ? n + 1 : n), 0);
-  const reviewPager = usePagedReviews({ listingId: id ? String(id) : undefined }, { refreshKey: localReviewCount });
+  // Yorumlar ilanın GERÇEK kimliğiyle istenir: adres /ilan/<slug> ise `id` slug'dır (UUID değil → 400).
+  const reviewListingId = storeListing?.id ?? remote?.listing?.id ?? (/^[0-9a-f-]{36}$/i.test(id) ? id : undefined);
+  const reviewPager = usePagedReviews({ listingId: reviewListingId }, { refreshKey: localReviewCount });
   const fetchedReviews = reviewPager.rows;
   const reloadReviews = reviewPager.reload;
   useEffect(() => { if (retryTick > 0) reloadReviews(); }, [retryTick, reloadReviews]);
@@ -318,13 +320,13 @@ export default function ListingDetailScreen() {
     // Store'dan yalnız KENDİ yorumumun puan/metni alınır (oturumdaki iyimser düzenleme). Çekilen
     // listede olmayan store kaydı (oturumda yeni yazılan / çekim başarısız) olduğu gibi eklenir.
     for (const r of reviews) {
-      if (r.listingId !== id) continue;
+      if (r.listingId !== (reviewListingId ?? id)) continue;
       const fetched = byId.get(r.id);
       if (!fetched) byId.set(r.id, r);
       else if (r.reviewerId === currentUser.id) byId.set(r.id, { ...fetched, rating: r.rating, comment: r.comment });
     }
     return [...byId.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  }, [fetchedReviews, reviews, id, currentUser.id]);
+  }, [fetchedReviews, reviews, id, reviewListingId, currentUser.id]);
   // Başlıktaki sayı + özet: TÜM yorumlardan (yalnız yüklenen sayfadan değil). Bu da erken-return'den ÖNCE.
   const { stats: pagerStats, total: pagerTotal, hasMore: pagerHasMore } = reviewPager;
   const listingReviewSummary = useMemo(() => summarizeReviews({ stats: pagerStats, total: pagerTotal, hasMore: pagerHasMore }, listingReviews), [pagerStats, pagerTotal, pagerHasMore, listingReviews]);
@@ -355,6 +357,12 @@ export default function ListingDetailScreen() {
     }
     return (
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ alignItems: "center", flexGrow: 1, justifyContent: "center", padding: 24 }}>
+        {/* Statik sunucu 200 döndürür → noindex olmadan arama motoru bu boş sayfayı "İlan Detayı"
+            adıyla dizine alıyordu (yumuşak 404). Silinen ilan dizinden düşsün. */}
+        <Head>
+          <title>{`${translateCopy("İlan bulunamadı", language)} | OrtakSat`}</title>
+          <meta name="robots" content="noindex, follow" />
+        </Head>
         {/* Kaldırılmış/satılmış ilan referans/SEO trafiğinde ÖLÜ-UÇ olmasın → keşfet/ana sayfa
             kurtarma CTA'ları (ortak-linki tıklayan alıcı benzer ürünlere yönlenir). */}
         <View style={{ alignItems: "center", gap: 18, maxWidth: 440, width: "100%" }}>

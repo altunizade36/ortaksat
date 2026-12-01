@@ -8,6 +8,7 @@ import { colors } from "@/components/colors";
 import { MaterialCommunityIcons } from "@/components/icons";
 import { ProfileCoverImage } from "@/components/profile-cover-image";
 
+import { headingLevel } from "@/lib/heading";
 /** Kapak oranı (genişlik / yükseklik). Bütün kapaklar bu oranda kaydedilir. */
 export const COVER_RATIO = 3;
 const COVER_WIDTH = 1500;
@@ -137,7 +138,7 @@ function CoverCropModal({ draft, onCancel, onDone }: { draft: Draft; onCancel: (
     <Modal animationType="fade" onRequestClose={onCancel} transparent visible>
       <View style={{ alignItems: "center", backgroundColor: "rgba(9,20,45,0.72)", flex: 1, justifyContent: "center", padding: 12 }}>
         <View testID="cover-crop" style={{ backgroundColor: "#FFFFFF", borderRadius: 16, gap: 12, maxWidth: 760, padding: 12, width: "100%" }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>Kapağı ayarla</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>Kapağı ayarla</Text>
           <Text style={{ color: colors.muted, fontSize: 12.5, lineHeight: 18 }}>Görseli sürükleyerek konumlandır, düğmelerle yakınlaştır. Çerçevenin içinde kalan bölüm kapağın olur.</Text>
           <View
             {...responder.panHandlers}

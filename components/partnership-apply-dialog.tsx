@@ -8,6 +8,7 @@ import { parseListingRate } from "@/lib/listing-numbers";
 import type { Listing } from "@/lib/types";
 import { parseTrPrice } from "@/lib/validation";
 
+import { headingLevel } from "@/lib/heading";
 /**
  * WEB ortaklık başvuru penceresi (yalnız SATICI ONAYLI ilanlarda açılır; açık/davetli ilanda katılım anında başlar).
  *
@@ -50,7 +51,7 @@ export function PartnershipApplyDialog({ listing, visible, busy, onClose, onSubm
         <View testID="partnership-apply-dialog" style={{ backgroundColor: colors.surface, borderRadius: 16, maxHeight: "92%" as never, maxWidth: 480, overflow: "hidden", width: "100%" }}>
           <View style={{ alignItems: "center", borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingVertical: 12 }}>
             <MaterialCommunityIcons name="handshake-outline" size={22} color={colors.primary} />
-            <Text accessibilityRole="header" style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>Ortaklık başvurusu</Text>
+            <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>Ortaklık başvurusu</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Kapat" onPress={onClose} hitSlop={8} style={{ alignItems: "center", height: 34, justifyContent: "center", width: 34 }}>
               <MaterialCommunityIcons name="close" size={20} color={colors.muted} />
             </Pressable>

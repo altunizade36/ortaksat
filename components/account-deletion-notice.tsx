@@ -11,6 +11,7 @@ import { isMobileApp } from "@/lib/mobile-app";
 import { showToast } from "@/lib/toast";
 import { useStore } from "@/lib/use-store";
 
+import { headingLevel } from "@/lib/heading";
 /** Kalıcı silme tarihini okunur Türkçe/İngilizce biçimde verir; tarih yoksa boş döner. */
 export function formatDeletionDate(iso: string | undefined, language: "tr" | "en"): string {
   if (!iso) return "";
@@ -72,7 +73,7 @@ export function PendingDeletionPanel({ scheduledFor, onCancelled }: { scheduledF
         <View style={{ alignItems: "center", backgroundColor: colors.accentSoft, borderRadius: 14, height: 48, justifyContent: "center", width: 48 }}>
           <Icon name="account-clock-outline" size={26} color={colors.accent} />
         </View>
-        <Text accessibilityRole="header" style={{ color: colors.ink, flex: 1, fontSize: 20, fontWeight: "900", lineHeight: 26, minWidth: 0 }}>{t("Hesabın silinmek üzere")}</Text>
+        <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, flex: 1, fontSize: 20, fontWeight: "900", lineHeight: 26, minWidth: 0 }}>{t("Hesabın silinmek üzere")}</Text>
       </View>
       <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "700", lineHeight: 21 }}>
         {when

@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { showToast } from "@/lib/toast";
 import { useStore } from "@/lib/use-store";
 
+import { headingLevel } from "@/lib/heading";
 /**
  * HESAP SİLME — tek ekran, iki görev:
  *  1) Uygulama içi silme akışı (Apple 5.1.1(v)): "Hesabımı Sil" girişlerinin hepsi buraya gelir.
@@ -164,7 +165,7 @@ export default function AccountDeletionScreen() {
       <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, gap: 12, padding: 16 }}>
         <View style={{ alignItems: "center", flexDirection: "row", gap: 9 }}>
           <Icon name="account-remove-outline" size={22} color={colors.accent} />
-          <Text accessibilityRole="header" style={{ color: colors.ink, flex: 1, fontSize: 17, fontWeight: "900", minWidth: 0 }}>{t("Hesabımı silmek istiyorum")}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, flex: 1, fontSize: 17, fontWeight: "900", minWidth: 0 }}>{t("Hesabımı silmek istiyorum")}</Text>
         </View>
 
         {!sessionReady ? (
@@ -241,7 +242,7 @@ function Section({ icon, title, items }: { icon: keyof typeof Icon.glyphMap; tit
     <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, gap: 10, padding: 16 }}>
       <View style={{ alignItems: "center", flexDirection: "row", gap: 9 }}>
         <Icon name={icon} size={22} color={colors.primary} />
-        <Text accessibilityRole="header" style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>{title}</Text>
+        <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>{title}</Text>
       </View>
       {items.map((item) => (
         <View key={item} style={{ alignItems: "flex-start", flexDirection: "row", gap: 9 }}>

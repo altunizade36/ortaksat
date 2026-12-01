@@ -22,6 +22,7 @@ import { translateCopy, useLanguage } from "@/lib/i18n";
 import type { Listing, PartnershipStatus, User } from "@/lib/types";
 import { MobileButton, IconButton, mobile, mobileContent, ms, useMobileLayout } from "./ui";
 
+import { headingLevel } from "@/lib/heading";
 // NATIVE İLAN DETAYI — web ile AYNI standart (components/listing-detail/shared.tsx):
 // galeri → başlık → FİYAT → meta satırı → ortaklık özeti → Özet → Açıklama →
 // Ortaklık koşulları → Satıcı → Konum → Güvenli alışveriş. Alt aksiyon çubuğu akışın
@@ -142,7 +143,7 @@ export function MobileListingDetail({ similar = [], listing: l, owner, favorite,
         {/* BAŞLIK KARTI: başlık → FİYAT → meta → durum → ortaklık özeti */}
         <View style={{ flex: twoPane ? 1 : undefined, minWidth: 0, gap: detail.gap, paddingHorizontal: boxed ? 0 : detail.gutter }}>
           <View testID="listing-detail-head" style={s.head}>
-            <Text accessibilityRole="header" numberOfLines={3} style={s.title}>{displayListingTitle(l.title)}</Text>
+            <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={3} style={s.title}>{displayListingTitle(l.title)}</Text>
             <Text testID="listing-detail-price" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.price, { fontSize: priceSize, lineHeight: Math.round(priceSize * 1.18) }]}>{priceLabel}</Text>
             <DetailMetaLine listing={l} />
             <PriceHistoryNote listingId={l.id} currency={l.currency} />
@@ -175,7 +176,7 @@ export function MobileListingDetail({ similar = [], listing: l, owner, favorite,
       <View style={[{ paddingHorizontal: boxed ? 0 : detail.gutter, marginTop: detail.gap, gap: detail.gap }, boxed && { alignSelf: "center", maxWidth: contentWidth, width: "100%" }]}>
         {!l.demo ? <ListingQA listingId={l.id} isOwner={!!isOwner} isDemo={false} /> : null}
         {similar.length > 0 ? <View style={{ gap: 10 }}>
-          <Text accessibilityRole="header" style={ms.section}>{unavailable ? `Buna benzer ${similar.length} ilan var` : "Benzer ilanlar"}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} style={ms.section}>{unavailable ? `Buna benzer ${similar.length} ilan var` : "Benzer ilanlar"}</Text>
           <HorizontalScroll showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
             {similar.slice(0, 8).map((item) => <PartnershipListingCard key={item.id} listing={item} width={156} />)}
           </HorizontalScroll>

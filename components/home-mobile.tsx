@@ -23,6 +23,7 @@ import { fitPillText, mobile, useMobileLayout } from "@/components/mobile/ui";
 import type { Listing } from "@/lib/types";
 import { loadPartnerDirectory, type PartnerDirectoryEntry } from "@/lib/supabase-data";
 
+import { headingLevel } from "@/lib/heading";
 const teal = "#0645C9";
 const categories: { label: string; icon: keyof typeof Icon.glyphMap; color: string; match: string }[] = [
   { label: "Emlak", icon: "home", color: teal, match: "Emlak" },
@@ -123,7 +124,7 @@ export function HomeMobile() {
         </Pressable>)}
       </View>
       {featuredPartners.length > 0 && <>
-        <View style={s.sectionHeading}><Text accessibilityRole="header" style={s.sectionTitle}>{tr("Öne çıkan ortaklar")}</Text><Pressable accessibilityRole="button" onPress={() => router.push("/ortaklar" as never)} style={s.seeAll}><Text style={s.seeAllText}>{tr("Tümünü Gör")}</Text><Icon name="chevron-right" size={17} color={teal} /></Pressable></View>
+        <View style={s.sectionHeading}><Text accessibilityRole="header" {...headingLevel(2)} style={s.sectionTitle}>{tr("Öne çıkan ortaklar")}</Text><Pressable accessibilityRole="button" onPress={() => router.push("/ortaklar" as never)} style={s.seeAll}><Text style={s.seeAllText}>{tr("Tümünü Gör")}</Text><Icon name="chevron-right" size={17} color={teal} /></Pressable></View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 16 }} style={{ flexGrow: 0, marginBottom: 6 }}>
           {featuredPartners.map((p) => <Pressable key={p.partnerId} accessibilityRole="button" accessibilityLabel={`${p.fullName} ortak vitrini`} onPress={() => router.push(`/ortak/${p.partnerId}` as never)} style={{ alignItems: "center", backgroundColor: "white", borderColor: mobile.line, borderRadius: 14, borderWidth: 1, gap: 5, padding: 12, width: 128 }}>
             <UserAvatar uri={p.avatarUrl} name={p.fullName} size={50} />
@@ -133,7 +134,7 @@ export function HomeMobile() {
           </Pressable>)}
         </ScrollView>
       </>}
-      <View style={s.sectionHeading}><Text accessibilityRole="header" style={s.sectionTitle}>{tr("Öne çıkan ilanlar")}</Text><Pressable accessibilityRole="button" onPress={() => router.push("/explore")} style={s.seeAll}><Text style={s.seeAllText}>{tr("Tümünü Gör")}</Text><Icon name="chevron-right" size={17} color={teal} /></Pressable></View>
+      <View style={s.sectionHeading}><Text accessibilityRole="header" {...headingLevel(2)} style={s.sectionTitle}>{tr("Öne çıkan ilanlar")}</Text><Pressable accessibilityRole="button" onPress={() => router.push("/explore")} style={s.seeAll}><Text style={s.seeAllText}>{tr("Tümünü Gör")}</Text><Icon name="chevron-right" size={17} color={teal} /></Pressable></View>
       {store.marketplaceInitialLoading && listings.length === 0 ? <SkeletonGrid count={6} cardWidth={cardWidth} gap={8} /> : store.marketplaceLoadFailed && listings.length === 0 ? <MarketplaceRetry onRetry={store.retryMarketplace} /> : listings.length === 0 ? <Text style={s.empty}>{tr("Henüz ilan bulunmuyor.")}</Text> : <View style={s.grid}>{listings.slice(0, visible).map((listing) => <MobileListingCard key={listing.id} listing={listing} width={cardWidth} />)}</View>}
       {(visible < listings.length || store.marketplaceHasMore) && <Pressable accessibilityRole="button" onPress={() => { setVisible((v) => v + 18); if (visible >= listings.length) store.loadMoreMarketplace(); }} style={s.loadMore}><Text style={s.seeAllText}>{tr("Daha fazla ilan göster")}</Text></Pressable>}
     <CompactFooter /></ScrollView>

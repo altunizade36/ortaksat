@@ -12,9 +12,10 @@ import { useStore } from "@/lib/use-store";
 import { trustCapabilities, trustCommand, trustDashboard, trustError, trustRequestId, trustStaffQueue, trustRestrict, trustLiftRestriction, uploadTrustEvidence, downloadTrustEvidence } from "@/lib/trust-v1/api";
 import { commissionLabels, disputeReasons, evidenceKinds, reviewCriteria, roleLabels, saleLabels, type TrustAgreement, type TrustCapabilities, type TrustDashboard, type TrustRole, type TrustTransaction } from "@/lib/trust-v1/model";
 
+import { headingLevel } from "@/lib/heading";
 const date = (v?: string | null) => v ? new Date(v).toLocaleString("tr-TR") : "—";
 const money = (v?: number | null, currency = "TRY") => v == null ? "—" : new Intl.NumberFormat("tr-TR", { style: "currency", currency }).format(v);
-const title = (s: string) => <Text accessibilityRole="header" style={styles.title}>{s}</Text>;
+const title = (s: string) => <Text accessibilityRole="header" {...headingLevel(1)} style={styles.title}>{s}</Text>;
 const copy = (s: string) => <Text style={styles.copy}>{s}</Text>;
 const row = (label: string, value: string) => <View style={styles.row}><Text style={styles.copy}>{label}</Text><Text style={styles.value}>{value}</Text></View>;
 type Run = (operation: string, entity: string, payload: Record<string, unknown>, revision?: number) => Promise<boolean>;

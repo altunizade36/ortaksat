@@ -294,7 +294,12 @@ export function mapListing(row: PublicListingCardRow): Listing {
 // listing_public_cards (RLS-güvenli, public) üzerinden gelir; sahibi de getirilir.
 export async function fetchListingById(id: string): Promise<{ listing: Listing; owner?: User } | { error: true } | null> {
   if (!supabase || !id) return null;
-  const { data, error } = await supabase.from("listing_public_cards").select("*").eq("id", id).maybeSingle();
+  // /ilan/<başlık-slug> biçimli adres (ilanın slug alanı) da açılsın: UUID olmayan değer `id`
+  // sütununa giderse Postgres 400 verir → eskiden "ağ hatası" sayılıp ziyaretçi sonsuz
+  // "Tekrar dene" ekranında kalıyordu. UUID değilse slug ile ara; yoksa düzgün "bulunamadı".
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid && !/^[a-z0-9-]{3,200}$/i.test(id)) return null;
+  const { data, error } = await supabase.from("listing_public_cards").select("*").eq(isUuid ? "id" : "slug", id).maybeSingle();
   // Ağ/RLS hatası "bulunamadı" DEĞİL → çağıran retry gösterebilsin (paylaşılan linkte geçici
   // ağ hatası ilanı "silinmiş" gibi gösterip affiliate dönüşümünü öldürüyordu).
   if (error) return { error: true };

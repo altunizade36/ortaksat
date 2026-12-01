@@ -5,6 +5,7 @@ import { ContentPageView } from "@/components/content-page-view";
 import { InformationPage } from "@/components/information-page";
 import { colors } from "@/components/colors";
 
+import { headingLevel } from "@/lib/heading";
 export default function AboutScreen() { return <ContentPageView slug="hakkimizda" fallback={<AboutContent />} />; }
 function AboutContent() {
   return <InformationPage title="Hakkımızda" path="/hakkimizda" icon="handshake-outline" intro="Ürününü listele, doğru insanlarla buluş. OrtakSat; satıcıları, alıcıları ve satışa katkı sağlayan ortakları bir araya getirir.">
@@ -12,8 +13,8 @@ function AboutContent() {
       { icon: "storefront-outline" as const, title: "Satıcılar için", body: "İlanını oluştur, fotoğraflarını ve özelliklerini ekle. İstersen komisyon belirleyip ilanını ortaklığa aç.", href: "/create" as const, action: "İlan ver" },
       { icon: "account-group-outline" as const, title: "Satış ortakları için", body: "Ortaklığa açık ilanları keşfet. Koşulları incele, satıcıyla anlaş ve satışa katkı sağla.", href: "/partner" as const, action: "Fırsatları keşfet" },
       { icon: "shopping-outline" as const, title: "Alıcılar için", body: "İlanları karşılaştır, satıcıya sorularını sor. Ürün, ödeme ve teslimat ayrıntılarını birlikte netleştir.", href: "/explore" as const, action: "İlanlara göz at" }
-    ].map(item => <View key={item.title} style={{ flexBasis: 250, flexGrow: 1, minWidth: 0, backgroundColor: "white", borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 18, gap: 12 }}><Icon name={item.icon} size={30} color={colors.primaryDark} /><Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: "800" }}>{item.title}</Text><Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>{item.body}</Text><Link href={item.href} asChild><Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: colors.primaryDark, fontWeight: "700" }}>{item.action} →</Text></Pressable></Link></View>)}</View>
-    <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 18, gap: 16 }}><Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: "800", color: colors.ink }}>Ortak satış nasıl ilerler?</Text>{[
+    ].map(item => <View key={item.title} style={{ flexBasis: 250, flexGrow: 1, minWidth: 0, backgroundColor: "white", borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 18, gap: 12 }}><Icon name={item.icon} size={30} color={colors.primaryDark} /><Text accessibilityRole="header" {...headingLevel(2)} style={{ color: colors.ink, fontSize: 18, fontWeight: "800" }}>{item.title}</Text><Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>{item.body}</Text><Link href={item.href} asChild><Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: colors.primaryDark, fontWeight: "700" }}>{item.action} →</Text></Pressable></Link></View>)}</View>
+    <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 18, gap: 16 }}><Text accessibilityRole="header" {...headingLevel(2)} style={{ fontSize: 20, fontWeight: "800", color: colors.ink }}>Ortak satış nasıl ilerler?</Text>{[
       ["01", "İlanı ve koşulları incele", "Komisyonu, ortaklık kontenjanını ve ürün ayrıntılarını başvurmadan önce kontrol et."],
       ["02", "Satıcıyla anlaş", "Talebin sonucunu takip et; tanıtım, müşteri yönlendirme ve komisyon koşullarını netleştir."],
       ["03", "Satışa katkı sağla", "Sonucu ve anlaşmana bağlı komisyon kaydını panelinden takip et. Kazanç, gerçekleşen satışa bağlıdır."]

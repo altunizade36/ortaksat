@@ -8,6 +8,7 @@ import { trustCapabilities, trustError, trustProfile } from "@/lib/trust-v1/api"
 import { badgeLabels, reviewCriteria, roleLabels, type TrustProfile, type TrustRole } from "@/lib/trust-v1/model";
 import { useStore } from "@/lib/use-store";
 
+import { headingLevel } from "@/lib/heading";
 export default function TrustProfileScreen() {
   const params = useLocalSearchParams<{ user?: string; role?: string }>(), { currentUser, isAuthenticated } = useStore(), router = useRouter();
   const userId = params.user || (isAuthenticated ? currentUser.id : "");
@@ -34,7 +35,7 @@ export default function TrustProfileScreen() {
       {!!error && <MobileCard><Text accessibilityRole="alert" style={s.body}>{error}</Text><MobileButton secondary onPress={() => setAttempt(v => v + 1)}>Tekrar dene</MobileButton></MobileCard>}
       {profile && !profile.enabled && <MobileCard><Text style={s.heading}>Güven Karnesi hazırlanıyor</Text><Text style={s.body}>Gerçek işlem verileriyle çalışacak sistem henüz kullanıma açılmadı.</Text></MobileCard>}
       {profile?.enabled && <>
-        <MobileCard><Text accessibilityRole="header" style={s.heading}>{profile.user?.full_name || "OrtakSat kullanıcısı"}</Text><Text style={s.body}>Üyelik: {profile.user?.created_at ? new Date(profile.user.created_at).toLocaleDateString("tr-TR") : "—"}</Text>
+        <MobileCard><Text accessibilityRole="header" {...headingLevel(2)} style={s.heading}>{profile.user?.full_name || "OrtakSat kullanıcısı"}</Text><Text style={s.body}>Üyelik: {profile.user?.created_at ? new Date(profile.user.created_at).toLocaleDateString("tr-TR") : "—"}</Text>
           <View style={s.chips}>{profile.badges?.map(b => <View key={b} style={s.badge}><Text style={s.badgeText}>{badgeLabels[b] || "İşlem bilgisi"}</Text></View>)}</View>
         </MobileCard>
         <View style={s.chips}>{(["seller", "partner", "buyer"] as TrustRole[]).map(r => <MobileChip key={r} label={roleLabels[r]} selected={role === r} onPress={() => setRole(r)} />)}</View>

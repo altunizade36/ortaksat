@@ -12,6 +12,7 @@ import { metaPixelEnabled } from "@/lib/meta-pixel";
 import { isMobileApp } from "@/lib/mobile-app";
 import { useStore } from "@/lib/use-store";
 
+import { headingLevel } from "@/lib/heading";
 /**
  * ÇEREZ BANDI + ÇEREZ TERCİHLERİ PANELİ (yalnız web; uygulamada çerez yok).
  *
@@ -262,7 +263,7 @@ export function CookieConsent() {
         <View style={{ alignItems: "center", borderBottomColor: "#DCE5F8", borderBottomWidth: 1, flexDirection: "row", gap: 10, paddingHorizontal: narrow ? 12 : 18, paddingVertical: 12 }}>
           <Image source={require("../assets/brand-head-blue.png")} style={{ height: 30, width: 30 }} contentFit="contain" accessibilityLabel="OrtakSat" />
           <Text style={{ color: "#09275E", fontSize: 17, fontWeight: "900" }}>Ortak<Text style={{ color: colors.primary }}>Sat</Text></Text>
-          <Text accessibilityRole="header" numberOfLines={1} style={{ color: "#09275E", flex: 1, fontSize: narrow ? 15 : 17, fontWeight: "800", minWidth: 0 }}>{tr("Çerez Tercihleri")}</Text>
+          <Text accessibilityRole="header" {...headingLevel(2)} numberOfLines={1} style={{ color: "#09275E", flex: 1, fontSize: narrow ? 15 : 17, fontWeight: "800", minWidth: 0 }}>{tr("Çerez Tercihleri")}</Text>
           <Pressable testID="cookie-close" accessibilityRole="button" accessibilityLabel={tr("Kapat")} onPress={closePreferences} hitSlop={8} style={({ pressed }) => ({ alignItems: "center", borderRadius: 999, height: 36, justifyContent: "center", opacity: pressed ? 0.6 : 1, width: 36 })}>
             <MaterialCommunityIcons name="close" size={22} color="#33425F" />
           </Pressable>
@@ -313,7 +314,7 @@ export function CookieConsent() {
             </View>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 12, padding: 22 }}>
               <View style={{ alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between" }}>
-                <Text accessibilityRole="header" style={{ color: "#09275E", flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>{current.title}</Text>
+                <Text accessibilityRole="header" {...headingLevel(2)} style={{ color: "#09275E", flex: 1, fontSize: 16, fontWeight: "900", minWidth: 0 }}>{current.title}</Text>
                 <CategoryStatus category={current} tr={tr} />
               </View>
               <CategoryBody key={current.key} category={current} tr={tr} />

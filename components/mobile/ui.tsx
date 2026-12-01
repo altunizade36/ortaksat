@@ -13,6 +13,7 @@ import { useStore } from "@/lib/use-store";
 import { useMobileDrawer } from "@/lib/mobile-drawer";
 import { useContentWidth, useMounted } from "@/lib/layout";
 
+import { headingLevel } from "@/lib/heading";
 // Eski `teal` alan adını geriye dönük uyumluluk için koruyoruz; değerler artık mavi marka sistemidir.
 export const mobile = {
   teal: "#0645C9",
@@ -75,7 +76,7 @@ export function MobileHeader({ title, subtitle, right, back = true, onBack }: { 
   const goBack = useBackNavigation();
   return <View style={ms.header}>
     {back ? <IconButton name="chevron-left" label="Geri" onPress={onBack || goBack} /> : <View style={{ width: 40 }} />}
-    <View style={{ flex: 1, minWidth: 0, alignItems: "center" }}><Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={2} ellipsizeMode="tail" style={ms.headerTitle}>{title}</Text>{subtitle ? <Text style={ms.muted}>{subtitle}</Text> : null}</View>
+    <View style={{ flex: 1, minWidth: 0, alignItems: "center" }}><Text accessibilityRole="header" {...headingLevel(1)} accessibilityLabel={title} numberOfLines={2} ellipsizeMode="tail" style={ms.headerTitle}>{title}</Text>{subtitle ? <Text style={ms.muted}>{subtitle}</Text> : null}</View>
     <View style={{ minWidth: 40, alignItems: "flex-end" }}>{right}</View>
   </View>;
 }

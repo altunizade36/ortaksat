@@ -10,7 +10,7 @@
  *
  * NE YAPAR:
  *   1) TESPİT (anon key yeter): listing_public_cards.image_url kapaklarını tarar
- *      (service key varsa listings.images galeri görsellerini de) ve her orijinal
+ *      (service key varsa listings.ad_assets galeri görsellerini de) ve her orijinal
  *      görsel için `-t.jpg` küçük varyantının public URL'ini HEAD ile yoklar.
  *   2) BACKFILL (service key şart): eksik olan her thumbnail için orijinali indirir,
  *      jimp ile 512px genişliğe küçültür (JPEG q72, kalite kaybı yükleme anıyla
@@ -105,11 +105,11 @@ async function collectOriginalUrls() {
   if (SERVICE_KEY) {
     for (let offset = 0; ; offset += 1000) {
       const rows = await restGet(
-        `listings?select=images&order=created_at.asc&limit=1000&offset=${offset}`,
+        `listings?select=ad_assets&order=created_at.asc&limit=1000&offset=${offset}`,
         SERVICE_KEY
       );
       for (const row of rows) {
-        const arr = Array.isArray(row.images) ? row.images : [];
+        const arr = Array.isArray(row.ad_assets) ? row.ad_assets : [];
         for (const u of arr) if (typeof u === "string") urls.add(u);
       }
       if (rows.length < 1000) break;

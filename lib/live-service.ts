@@ -736,9 +736,17 @@ export async function uploadListingImage(uri: string, userId: string) {
         }
       }
       if (thumbBytes || (thumbBlob && thumbBlob.size > 0)) {
-        await supabase.storage
-          .from("listing-images")
-          .upload(`${userId}/${id}-t.jpg`, thumbBytes ?? await storageBody(thumbBlob!), { contentType: "image/jpeg", upsert: true });
+        // Supabase yükleme hatasında istisna FIRLATMAZ, { error } döndürür. Eskiden sonuç hiç
+        // okunmuyordu → geçici bir ağ/zaman aşımı hatası küçük sürümü sessizce kaybettiriyordu
+        // (canlıda 10 kart her açılışta 400 + tam boy indirme yapıyordu). Bir kez yeniden dene.
+        const thumbBody = thumbBytes ?? await storageBody(thumbBlob!);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { error: thumbError } = await supabase.storage
+            .from("listing-images")
+            .upload(`${userId}/${id}-t.jpg`, thumbBody, { contentType: "image/jpeg", upsert: true });
+          if (!thumbError) break;
+          if (attempt === 1) console.warn("Kart varyantı yüklenemedi (orijinal kullanılacak):", thumbError.message);
+        }
       }
     } catch (e) {
       console.warn("Kart varyantı üretilemedi (orijinal kullanılacak):", (e as Error)?.message);
