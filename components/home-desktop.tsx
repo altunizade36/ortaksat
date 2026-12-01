@@ -7,8 +7,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { MaterialCommunityIcons } from "@/components/icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link, useRouter, type Href } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, TextInput, View, type ViewInstance } from "react-native";
 
 import { BrandFilter } from "@/components/brand-filter";
 import { Mascot } from "@/components/brand/Mascot";
@@ -221,6 +221,23 @@ export function HomeDesktop() {
   // Ortak-satış modeli: en çok kazandıran (en yüksek komisyonlu) fırsatlar.
   const topEarn = useMemo(() => [...active].filter((l) => commissionAmount(l) > 0).sort((a, b) => commissionAmount(b) - commissionAmount(a)).slice(0, 10), [active]);
   const activeFilterCount = (selectedNode ? 1 : 0) + (pMin || pMax ? 1 : 0) + (loc.provinceId != null ? 1 : 0) + (onlyOpen ? 1 : 0) + (onlyFeatured ? 1 : 0) + (minCommission ? 1 : 0) + (minRate ? 1 : 0) + (commTypeFilter !== "all" ? 1 : 0) + (minRating ? 1 : 0) + (onlyVerified ? 1 : 0) + (inStock ? 1 : 0) + (onlyNew ? 1 : 0) + Object.keys(attrFilters).length + Object.keys(numRange).length;
+  // SONUÇ MODU: sol ağaçtan kategori / filtre seçilince ana sayfa vitrin bölümleri (hero, en çok kazandıran,
+  // öne çıkan ortaklar, son gezdiklerin, popüler kategoriler) gizlenir ve seçilen ilanlar sağ sütunun EN
+  // ÜSTÜNE çıkar. Eskiden ızgara bu bölümlerin altında kalıyordu: kullanıcı kategoriye basıyor, ekranda hiçbir
+  // şey değişmiyor, aşağı kaydırması gerektiğini bilmiyordu. Temizle / Ana sayfaya dön / yenileme → vitrin geri gelir.
+  const browsing = activeFilterCount > 0;
+  const rightColRef = useRef<ViewInstance>(null);
+  const prevSelKey = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const key = selectedNode?.key ?? null;
+    if (prevSelKey.current === undefined) { prevSelKey.current = key; return; } // ilk çizim: kaydırma yok
+    if (prevSelKey.current === key) return;
+    prevSelKey.current = key;
+    if (Platform.OS !== "web") return;
+    const el = rightColRef.current as unknown as HTMLElement | null;
+    requestAnimationFrame(() => { try { el?.scrollIntoView?.({ block: "start", behavior: "smooth" }); } catch { /* desteklenmiyor */ } });
+  }, [selectedNode?.key]);
+  const selectedRoot = selectedNode ? topCats.find((r) => r.key === selectedNode.key || r.children?.some((c) => c.key === selectedNode.key)) : undefined;
   const resetFilters = () => { setSelectedNode(null); setExpandedKey(null); setPriceMin(""); setPriceMax(""); setLoc({}); setOnlyOpen(false); setOnlyFeatured(false); setMinCommission(0); setMinRate(0); setCommTypeFilter("all"); setMinRating(0); setOnlyVerified(false); setInStock(false); setOnlyNew(false); setAttrFilters({}); setNumRange({}); };
   const COMMISSION_PRESETS: Array<[number, string]> = [[500, "500 ₺+"], [1000, "1.000 ₺+"], [2500, "2.500 ₺+"], [5000, "5.000 ₺+"]];
   const PRICE_PRESETS: Array<[string, string, string]> = [["0", "1000", "0 - 1.000 ₺"], ["1000", "5000", "1.000 - 5.000 ₺"], ["5000", "25000", "5.000 - 25.000 ₺"], ["25000", "100000", "25.000 - 100.000 ₺"], ["100000", "", "100.000 ₺ +"]];
@@ -420,7 +437,8 @@ export function HomeDesktop() {
       </View>
 
       {/* SAĞ: ana içerik */}
-      <View style={{ flex: 1, gap: 18, minWidth: 0 }}>
+      <View ref={rightColRef} style={{ flex: 1, gap: 18, minWidth: 0, scrollMarginTop: 90 } as never}>
+        {!browsing ? (<>
         {/* Hero + istatistikler */}
         <View style={{ alignItems: "stretch", flexDirection: "row", gap: 16 }}>
           <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 18, flex: 1, flexDirection: "row", minWidth: 0, overflow: "hidden", paddingHorizontal: 22, paddingVertical: 18 }}>
@@ -562,12 +580,26 @@ export function HomeDesktop() {
             ))}
           </ScrollView>
         </View>
+        </>) : null}
 
         {/* İlanlar başlığı + sıralama */}
         <View style={{ gap: 10 }}>
           <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>{selectedNode ? translateCopy(selectedNode.label, language) : translateCopy("Öne Çıkan İlanlar", language)}</Text>
+            <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+              {browsing ? (
+                <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Ana sayfaya dön", language)} onPress={resetFilters} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: 34, paddingHorizontal: 12 }}>
+                    <MaterialCommunityIcons name="arrow-left" size={15} color={colors.primaryDark} />
+                    <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Ana sayfaya dön", language)}</Text>
+                  </Pressable>
+                  {selectedRoot && selectedNode && selectedRoot.key !== selectedNode.key ? (
+                    <Pressable accessibilityRole="button" onPress={() => setSelectedNode(selectedRoot)} style={{ minHeight: 34, justifyContent: "center", paddingHorizontal: 4 }}>
+                      <Text style={{ color: colors.primary, fontSize: 12.5, fontWeight: "700" }}>{translateCopy(selectedRoot.label, language)} ›</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>{selectedNode ? translateCopy(selectedNode.label, language) : browsing ? translateCopy("Filtrelenen ilanlar", language) : translateCopy("Öne Çıkan İlanlar", language)}</Text>
               <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600" }}>{countLabel} {translateCopy("ilan listeleniyor", language)}</Text>
             </View>
             <Link href="/explore" asChild>
@@ -587,6 +619,16 @@ export function HomeDesktop() {
               })}
             </ScrollView>
           </View>
+          {selectedNode?.children?.length ? (
+            <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 12 }}>
+              {selectedNode.children.filter((c) => c.label !== "Diğer").map((c) => (
+                <Pressable key={c.key} accessibilityRole="button" onPress={() => setSelectedNode(c)} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 36, paddingHorizontal: 13 }}>
+                  <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12.5, fontWeight: "700" }}>{translateCopy(categoryChipLabel(c.label), language)}</Text>
+                  {c.children?.length ? <MaterialCommunityIcons name="chevron-right" size={14} color={colors.subtle} /> : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
           {/* Uygulanan filtreler — kaldırılabilir özet çipler (mobil ile parite) */}
           {activeFilterCount > 0 ? (
             <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 8, paddingRight: 12 }}>

@@ -32,6 +32,7 @@ import LISTING_SEED_ROWS from "@/lib/listing-seed.json";
 import type { Listing, User } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { CATALOGUE_TOTAL_CAP, catalogueCountLabel, useCatalogueFill, useServerCatalogue } from "@/lib/web-catalogue";
+import { CategorySearchPanel } from "@/components/category-search-panel";
 
 function descendantLabels(node: CategoryNode): string[] {
   const out = [node.label];
@@ -486,6 +487,9 @@ function CategoryLandingScreenLegacy() {
           <Text numberOfLines={isWideWeb || introExpanded ? undefined : 2} style={{ color: colors.muted, fontSize: 13, fontWeight: "400", lineHeight: 20 }}>{introText}</Text>
           {!isWideWeb && <Pressable accessibilityRole="button" accessibilityState={{ expanded: introExpanded }} onPress={() => setIntroExpanded(v => !v)} style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}><Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "600" }}>{translateCopy(introExpanded ? "Daha az göster" : "Kategori hakkında", language)}</Text></Pressable>}
         </View>
+
+        {/* Sahibinden tarzı arama paneli (sekme → işlem/marka/alt kategori → tür/model → il/ilçe → fiyat → formdan gelen filtreler). */}
+        {trail && trail[0] && trail[0].label !== "Arayanlar / Talep İlanları" ? <CategorySearchPanel key={trail[0].key} trailKeys={trail.map((n) => n.key)} /> : null}
 
         {/* Alt kategoriler (varsa) */}
         {node.children && node.children.length > 0 ? (
