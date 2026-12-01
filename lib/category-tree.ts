@@ -1169,7 +1169,7 @@ export const formSchemas: Record<string, FormSchema> = {
       { key: "pricing", label: "Fiyatlandırma", type: "select", options: ["Sabit Fiyat", "Teklif Usulü", "Görüşülür"], group: "Fiyat & Koşullar" },
       { key: "certificate", label: "Yetki belgesi var mı?", type: "bool", group: "Belge & Referans" },
       { key: "portfolio", label: "Portföy / referans linki", type: "text", group: "Belge & Referans" },
-      F.desc
+      { key: "responseTime", label: "Ortalama dönüş süresi", type: "select", options: ["Aynı gün", "1 gün içinde", "2–3 gün", "Randevuyla"] }, { key: "workingHours", label: "Çalışma saatleri", type: "text", placeholder: "ör. Hafta içi 09:00–18:00" }, { key: "certificates", label: "Belgeler / lisanslar", type: "text", placeholder: "ör. SPK lisansı, MYK belgesi" }, F.desc
     ]
   },
   otomobil: {
@@ -1594,7 +1594,7 @@ export const formSchemas: Record<string, FormSchema> = {
   ayakkabi: {
     key: "ayakkabi",
     title: "Ayakkabı & çanta bilgileri",
-    fields: [F.title, F.markaSerbest, F.durum, F.numaraMulti, F.renkMulti, F.cinsiyet, F.materyal, F.stok, F.price, F.kargo, F.pazarlik, F.takas, F.desc]
+    fields: [F.title, F.markaSerbest, F.durum, F.numaraMulti, F.renkMulti, F.cinsiyet, F.materyal, F.stok, F.price, F.kargo, F.pazarlik, F.takas, { key: "wearLevel", label: "Kullanım derecesi", type: "select", options: ["Hiç giyilmedi (etiketli)", "1–2 kez giyildi", "Az kullanılmış", "Kullanılmış"] }, { key: "shoeType", label: "Ayakkabı tipi", type: "text", placeholder: "ör. sneaker, bot, topuklu" }, F.kutu, F.fatura, F.desc]
   },
   mobilya: {
     key: "mobilya",
@@ -1612,7 +1612,7 @@ export const formSchemas: Record<string, FormSchema> = {
   bebek: {
     key: "bebek",
     title: "Anne & bebek ürün bilgileri",
-    fields: [F.title, F.markaSerbest, F.durum, F.yasGrubu, F.cinsiyet, F.renkSelect, F.garanti, F.price, F.kargo, F.pazarlik, F.takas, F.desc]
+    fields: [F.title, F.markaSerbest, F.durum, F.yasGrubu, F.cinsiyet, F.renkSelect, F.garanti, F.price, F.kargo, F.pazarlik, F.takas, { key: "usageDuration", label: "Kullanım süresi", type: "select", options: ["Hiç kullanılmadı", "1 aydan az", "1–6 ay", "6–12 ay", "1 yıldan fazla"] }, F.kutu, F.fatura, { key: "safetyCert", label: "Güvenlik sertifikası (CE / TSE)", type: "select", options: ["Var", "Yok", "Bilinmiyor"] }, F.stok, F.desc]
   },
   // EVCİL HAYVAN ÜRÜNÜ (mama/kafes/tasma/akvaryum/bakım): jenerikten çıkarıldı. Hangi hayvan +
   // ürün kategorisi + uygun boyut belirleyici. Gruplu → mobilde katlanır.
@@ -1629,7 +1629,7 @@ export const formSchemas: Record<string, FormSchema> = {
       { key: "quantity", label: "Miktar / ağırlık", type: "text", placeholder: "ör. 3 kg, 12 adet", group: "Ürün Detayı" },
       { key: "expiry", label: "Son kullanma (mama)", type: "text", placeholder: "ay/yıl", group: "Ürün Detayı" },
       { ...F.stok, group: "Satış & Teslimat" }, { ...F.kargo, group: "Satış & Teslimat" }, { ...F.pazarlik, group: "Satış & Teslimat" },
-      F.price, F.desc
+      F.price, F.renkSelect, F.kutu, F.desc
     ]
   },
   // OYUNCAK (çocuk): yaş grubu + tür + cinsiyet belirleyici (jenerikten çıkarıldı).
@@ -1646,7 +1646,7 @@ export const formSchemas: Record<string, FormSchema> = {
       { key: "pieces", label: "Parça sayısı", type: "number", group: "Ürün Detayı" },
       { key: "battery", label: "Pil gerekir mi?", type: "bool", group: "Ürün Detayı" },
       { ...F.stok, group: "Satış & Teslimat" }, { ...F.kargo, group: "Satış & Teslimat" }, { ...F.pazarlik, group: "Satış & Teslimat" },
-      F.price, F.desc
+      F.price, F.kutu, { key: "complete", label: "Parçalar tam mı?", type: "select", options: ["Tam", "Eksik parça var (açıklamada)"] }, { key: "safetyCert", label: "Güvenlik sertifikası (CE / TSE)", type: "select", options: ["Var", "Yok", "Bilinmiyor"] }, F.desc
     ]
   },
   spor: {
@@ -1692,12 +1692,12 @@ export const formSchemas: Record<string, FormSchema> = {
   kitap: {
     key: "kitap",
     title: "Kitap & yayın bilgileri",
-    fields: [F.title, { key: "author", label: "Yazar", type: "text" }, { key: "publisher", label: "Yayınevi", type: "text" }, { key: "genre", label: "Tür", type: "text", placeholder: "ör. roman, tarih, ders kitabı" }, { key: "language", label: "Dil", type: "select", options: ["Türkçe", "İngilizce", "Almanca", "Arapça", "Diğer"] }, { key: "condition", label: "Durum", type: "select", required: true, options: ["Sıfır", "Az kullanılmış", "İkinci el", "Sahaf / eski baskı"] }, F.stok, F.price, F.kargo, F.pazarlik, F.desc]
+    fields: [F.title, { key: "author", label: "Yazar", type: "text" }, { key: "publisher", label: "Yayınevi", type: "text" }, { key: "genre", label: "Tür", type: "text", placeholder: "ör. roman, tarih, ders kitabı" }, { key: "language", label: "Dil", type: "select", options: ["Türkçe", "İngilizce", "Almanca", "Arapça", "Diğer"] }, { key: "condition", label: "Durum", type: "select", required: true, options: ["Sıfır", "Az kullanılmış", "İkinci el", "Sahaf / eski baskı"] }, F.stok, F.price, F.kargo, F.pazarlik, { key: "isbn", label: "ISBN", type: "text" }, { key: "edition", label: "Baskı / yıl", type: "text", placeholder: "ör. 3. baskı, 2019" }, { key: "pages", label: "Sayfa sayısı", type: "number" }, { key: "binding", label: "Kapak tipi", type: "select", options: ["Karton kapak", "Ciltli", "Set / kutulu"] }, { key: "notes", label: "Not / çizik durumu", type: "select", options: ["Temiz, notsuz", "Az not var", "Notlu / işaretli"] }, F.takas, F.desc]
   },
   koleksiyon: {
     key: "koleksiyon",
     title: "Koleksiyon & antika bilgileri",
-    fields: [F.title, { key: "collectType", label: "Koleksiyon türü", type: "text", placeholder: "ör. para, pul, antika saat" }, { key: "year", label: "Yıl / dönem", type: "text" }, { key: "origin", label: "Menşei / ülke", type: "text" }, { key: "condition", label: "Durum", type: "select", required: true, options: ["Kusursuz", "Çok iyi", "İyi", "Orta", "Restore edilmiş"] }, { key: "authenticity", label: "Orijinallik", type: "select", options: ["Orijinal", "Replika", "Belgeli", "Bilinmiyor"] }, F.price, F.kargo, F.pazarlik, F.takas, F.desc]
+    fields: [F.title, { key: "collectType", label: "Koleksiyon türü", type: "text", placeholder: "ör. para, pul, antika saat" }, { key: "year", label: "Yıl / dönem", type: "text" }, { key: "origin", label: "Menşei / ülke", type: "text" }, { key: "condition", label: "Durum", type: "select", required: true, options: ["Kusursuz", "Çok iyi", "İyi", "Orta", "Restore edilmiş"] }, { key: "authenticity", label: "Orijinallik", type: "select", options: ["Orijinal", "Replika", "Belgeli", "Bilinmiyor"] }, F.price, F.kargo, F.pazarlik, F.takas, { key: "certificate", label: "Sertifika / ekspertiz", type: "select", options: ["Var", "Yok"] }, { key: "setContent", label: "Adet / set içeriği", type: "text", placeholder: "ör. 12 adet, tam seri" }, F.materyal, F.boyut, F.desc]
   },
   aksesuar: {
     key: "aksesuar",
@@ -1712,7 +1712,7 @@ export const formSchemas: Record<string, FormSchema> = {
   kozmetik: {
     key: "kozmetik",
     title: "Kozmetik & parfüm bilgileri",
-    fields: [F.title, F.markaSerbest, { key: "cosmeticType", label: "Ürün türü", type: "text", placeholder: "ör. parfüm, ruj, fondöten" }, { key: "condition", label: "Ürün durumu", type: "select", required: true, options: ["Sıfır (Ambalajlı)", "Açılmış - Az kullanılmış", "Tester"] }, { key: "volume", label: "Hacim / miktar", type: "text", placeholder: "ör. 100 ml" }, { key: "expiry", label: "Son kullanma tarihi", type: "text", placeholder: "ör. 08/2027" }, { key: "remaining", label: "Kalan miktar (açılmışsa)", type: "select", options: ["Dolu", "%75 ve üzeri", "%50 civarı", "%25 ve altı"] }, F.fatura, F.stok, F.price, F.kargo, F.pazarlik, F.desc]
+    fields: [F.title, F.markaSerbest, { key: "cosmeticType", label: "Ürün türü", type: "text", placeholder: "ör. parfüm, ruj, fondöten" }, { key: "condition", label: "Ürün durumu", type: "select", required: true, options: ["Sıfır (Ambalajlı)", "Açılmış - Az kullanılmış", "Tester"] }, { key: "volume", label: "Hacim / miktar", type: "text", placeholder: "ör. 100 ml" }, { key: "expiry", label: "Son kullanma tarihi", type: "text", placeholder: "ör. 08/2027" }, { key: "remaining", label: "Kalan miktar (açılmışsa)", type: "select", options: ["Dolu", "%75 ve üzeri", "%50 civarı", "%25 ve altı"] }, F.fatura, F.stok, F.price, F.kargo, F.pazarlik, { key: "skinType", label: "Cilt / saç tipi", type: "select", options: ["Tüm tipler", "Kuru", "Yağlı", "Karma", "Hassas"] }, { key: "authenticity", label: "Orijinallik", type: "select", options: ["Orijinal (faturalı)", "Orijinal", "İthal / yurt dışı"] }, F.desc]
   },
   isMakinesi: {
     key: "isMakinesi",
@@ -3139,7 +3139,43 @@ function key(value: string) {
 
 // Manual hints so common product words land on the right path even if the word
 // isn't a category label (e.g. "araba" → Vasıta > Otomobil).
-const HINTS: Array<{ words: string[]; path: string[] }> = [
+// strong: kötü yerdeki bir etiket sorguyla BİREBİR aynıysa (100) bile ipucu kazanır ("motor" → Motosiklet, yedek
+// parça "Motor" değil; "sera" → sera arazisi, mama markası "Sera" değil). Yalnız belirsizliği bilinçli çözülen terimlerde.
+const HINTS: Array<{ words: string[]; path: string[]; strong?: boolean }> = [
+  { words: ["motor","motorsiklet"], path: ["Vasıta","Motosiklet"], strong: true },
+  { words: ["fren balatasi","fren balatası","balata"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Yedek Parça","Otomobil & Arazi Aracı","Fren & Debriyaj"], strong: true },
+  { words: ["navigasyon"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Ses & Görüntü Sistemleri","Ekran / Navigasyon"], strong: true },
+  { words: ["sera"], path: ["Emlak","Arsa / Arazi","Satılık","Çiftlik & Doğa Arazisi","Sera Arazisi"], strong: true },
+  { words: ["ari","arı","bal arisi","bal arısı"], path: ["Hayvanlar Alemi","Böcekler & Arıcılık"], strong: true },
+  { words: ["matematik ozel ders","matematik özel ders","matematik dersi"], path: ["Özel Ders & Eğitim","Akademik Dersler","Matematik"], strong: true },
+  { words: ["motosiklet kaski","motosiklet kaskı","motor kaski","motor kaskı"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Motosiklet Ekipmanları","Aksesuar & Tuning","Kask"], strong: true },
+  { words: ["motosiklet lastigi","motosiklet lastiği","motor lastigi","motor lastiği"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Motosiklet Ekipmanları","Lastik & Jant"], strong: true },
+  { words: ["temizlik malzemesi","temizlik urunleri","temizlik ürünleri","deterjan"], path: ["İkinci El & Sıfır Alışveriş","Ev & Yaşam","Temizlik Ürünleri"], strong: true },
+  { words: ["motor parcasi","motor parçası","motor parcalari","motor parçaları"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Yedek Parça","Otomobil & Arazi Aracı","Motor"], strong: true },
+  // 2026-12-02 — tüm ana kategoriler taraması (Vasıta, Yedek Parça, İş Makineleri, Ustalar, Ders, İş İlanları, Hayvanlar, Yardımcı).
+  { words: ["tir","tır","tir cekici","tır çekici"], path: ["Vasıta","Ağır Vasıta","Çekici (TIR)"] },
+  { words: ["motor","motorsiklet"], path: ["Vasıta","Motosiklet"] },
+  { words: ["tekne","motorlu tekne","fiber tekne"], path: ["Vasıta","Deniz Araçları","Sürat Teknesi"] },
+  { words: ["kazali arac","kazalı araç","hasarli","hasarlı","pert arac","pert araç","pert"], path: ["Vasıta","Hasarlı Araçlar"] },
+  { words: ["taksi plakasi","taksi plakası","taksi plaka","dolmus plakasi","dolmuş plakası","servis plakasi","servis plakası","ticari hat"], path: ["Vasıta","Ticari Hat & Ticari Plaka"] },
+  { words: ["lastik","oto lastik","araba lastigi","araba lastiği"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Jant & Lastik"] },
+  { words: ["fren balatasi","fren balatası","balata","fren diski"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Yedek Parça","Otomobil & Arazi Aracı","Fren & Debriyaj"] },
+  { words: ["navigasyon","arac navigasyon","araç navigasyon","multimedya ekran"], path: ["Yedek Parça, Aksesuar, Donanım & Tuning","Otomotiv Ekipmanları","Ses & Görüntü Sistemleri","Ekran / Navigasyon"] },
+  { words: ["kepce","kepçe","beko loder","bekoloder","kazici yukleyici","kazıcı yükleyici"], path: ["İş Makineleri & Sanayi","İş Makineleri","Kazıcı Yükleyici (Beko Loder)"] },
+  { words: ["sera","sera arazisi"], path: ["Emlak","Arsa / Arazi","Satılık","Çiftlik & Doğa Arazisi","Sera Arazisi"] },
+  { words: ["boyaci","boyacı","boya badana","badana"], path: ["Ustalar & Hizmetler","Ev Tadilat & Dekorasyon","Boya & Badana"] },
+  { words: ["nakliyat","nakliyeci","nakliye","evden eve"], path: ["Ustalar & Hizmetler","Nakliye & Lojistik"] },
+  { words: ["temizlik sirketi","temizlik şirketi","ev temizligi","ev temizliği","temizlikci","temizlikçi","ofis temizligi","ofis temizliği"], path: ["Ustalar & Hizmetler","Temizlik & Bakım","Ev Temizliği"] },
+  { words: ["temizlikci kadin","temizlikçi kadın","gundelikci","gündelikçi","ev hanimi yardimci","yatili yardimci","yatılı yardımcı"], path: ["Yardımcı Arayanlar","Ev İşleri & Temizlik"] },
+  { words: ["avukat","hukuk burosu","hukuk bürosu","hukuki danismanlik","hukuki danışmanlık"], path: ["Ustalar & Hizmetler","Profesyonel Hizmetler","Hukuki Danışmanlık"] },
+  { words: ["matematik ozel ders","matematik özel ders","matematik dersi","matematik ogretmeni","matematik öğretmeni"], path: ["Özel Ders & Eğitim","Akademik Dersler","Matematik"] },
+  { words: ["ingilizce kursu","ingilizce ozel ders","ingilizce özel ders","ingilizce dersi","ingilizce ogretmeni","ingilizce öğretmeni"], path: ["Özel Ders & Eğitim","Yabancı Dil","İngilizce"] },
+  { words: ["ehliyet kursu","surucu kursu","sürücü kursu","direksiyon dersi","ehliyet dersi"], path: ["Özel Ders & Eğitim","Kişisel Gelişim & Diğer","Direksiyon Dersi"] },
+  { words: ["asci araniyor","aşçı aranıyor","asci","aşçı","asci yardimcisi","aşçı yardımcısı"], path: ["İş İlanları","Hizmet & Turizm","Aşçı & Mutfak"] },
+  { words: ["yazilimci","yazılımcı","yazilim gelistirici","yazılım geliştirici","programci","programcı","developer"], path: ["İş İlanları","Bilişim & Yazılım","Yazılım Geliştirici"] },
+  { words: ["ari","arı","bal arisi","bal arısı","ogul","oğul","ana ari","ana arı","ari kolonisi","arı kolonisi"], path: ["Hayvanlar Alemi","Böcekler & Arıcılık"] },
+  { words: ["ari kovani","arı kovanı","kovan","aricilik","arıcılık"], path: ["Hayvanlar Alemi","Çiftlik & Hayvancılık Ekipmanı","Arıcılık Ekipmanı & Kovan"] },
+  { words: ["akvaryum baligi","akvaryum balığı","akvaryum"], path: ["İkinci El & Sıfır Alışveriş","Evcil Hayvan Ürünleri","Balık & Akvaryum"] },
   // 2026-12-02 — arama taraması: gerçek arama ifadeleri yanlış dala gidiyordu (ör. "ofis sandalyesi" → Sandal, "mağaza" → manken).
   { words: ["satilik arsa","satılık arsa","arsa satilik","arsa satılık"], path: ["Emlak","Arsa / Arazi","Satılık"] },
   { words: ["kiralik arsa","kiralık arsa"], path: ["Emlak","Arsa / Arazi","Kiralık"] },
@@ -3339,7 +3375,7 @@ export function suggestCategories(query: string, limit = 8): SuggestHit[] {
       // eşit puanda sığ dal kazanıp "köpek tasması" Sahiplendirme'ye gidiyordu. 97: kelime-öneki "her kelime
       // karşılandı" kuralının (95) da önünde — "kol saati"nde "kol" Koleksiyon'un, "kır bahçesi"nde "kır"
       // Kiralık'ın önekiydi. Birebir etiket eşleşmesi (100) yine önde.
-      if (whole) { s = wk.includes(" ") ? 97 : 90; break; } // elle tanımlı niyet ipucu, tam kelimede baştan eşleşmenin önünde
+      if (whole) { s = hint.strong && k === wk ? 101 : wk.includes(" ") ? 97 : 90; break; } // strong: yalnız sorgu TAM bu ifadeyse ("motor yağı" Motosiklet'e gitmesin) // elle tanımlı niyet ipucu, tam kelimede baştan eşleşmenin önünde
       if (!s && hintMatches(k, w)) s = 30;
     }
     if (s) consider(pathByLabels(hint.path), s);

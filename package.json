@@ -34,7 +34,8 @@
     "db:migrate": "node scripts/apply-supabase-migration.mjs",
     "db:apply-all": "node scripts/apply-all.mjs",
     "db:advisors": "node scripts/supabase-advisors.mjs",
-    "backfill:thumbnails": "node scripts/backfill-thumbnails.mjs"
+    "backfill:thumbnails": "node scripts/backfill-thumbnails.mjs",
+    "check:category-search": "node --experimental-strip-types scripts/check-category-search.mts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
