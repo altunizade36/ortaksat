@@ -25,9 +25,9 @@ test("TOPLU İLAN: satıcı toplu ekleme ile birden çok ilan yayınlar", async 
   await page.screenshot({ path: "e2e-artifacts/BULK-modal.png", fullPage: true });
   // Satırları yapıştır (Başlık | Fiyat | Komisyon% | Kategori).
   const rows = [
-    "E2E Toplu Koltuk Bir [E2E-TEST] | 5000 | 10 | Ev & Yaşam",
-    "E2E Toplu Kulaklik Iki [E2E-TEST] | 1899 | 12 | Elektronik",
-    "E2E Toplu Canta Uc [E2E-TEST] | 2499 | 15 | Moda"
+    "E2E Toplu Koltuk Bir E2ETEST | 5000 | 10 | Ev & Yaşam",
+    "E2E Toplu Kulaklik Iki E2ETEST | 1899 | 12 | Elektronik",
+    "E2E Toplu Canta Uc E2ETEST | 2499 | 15 | Moda"
   ].join("\n");
   const box = page.locator("textarea").last();
   await box.fill(rows);
@@ -39,7 +39,7 @@ test("TOPLU İLAN: satıcı toplu ekleme ile birden çok ilan yayınlar", async 
   await page.screenshot({ path: "e2e-artifacts/BULK-done.png", fullPage: true });
 
   const res = await runSql<Array<{ n: number }>>(
-    `select count(*) as n from listings where owner_id='${sellerId}' and title like '%[E2E-TEST]%';`
+    `select count(*) as n from listings where owner_id='${sellerId}' and title like '%E2ETEST%';`
   );
   expect(Number(res[0].n), "toplu eklenen ilanlar DB'de olmalı").toBeGreaterThanOrEqual(3);
 });

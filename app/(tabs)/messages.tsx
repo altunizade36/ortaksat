@@ -570,7 +570,8 @@ function MessagesScreenInner() {
               </>
             ) : (
               <View style={{ alignItems: "center", flex: 1, justifyContent: "center", padding: 24 }}>
-                <EmptyState title={myConversations.length ? translateCopy("Soldan bir konuşma seçin", language) : t("noConversation")} body={myConversations.length ? translateCopy("Görüntülemek için sol taraftan bir görüşme seçin.", language) : t("noConversationBody")} />
+                {/* Hiç sohbet yokken sol liste zaten "Konuşma yok" diyor → sağ panel aynı metni TEKRARLAMAZ, yol gösterir. */}
+                <EmptyState icon={myConversations.length ? "message-text-outline" : "message-plus-outline"} title={myConversations.length ? translateCopy("Soldan bir konuşma seçin", language) : translateCopy("Mesaj kutun henüz boş", language)} body={myConversations.length ? translateCopy("Görüntülemek için sol taraftan bir görüşme seçin.", language) : translateCopy("Bir ilanda “Mesaj gönder” ya da “Teklif ver” dediğinde, satıcı veya ortağınla konuşman burada açılır.", language)} action={myConversations.length ? undefined : { label: translateCopy("İlanları keşfet", language), href: "/explore", icon: "compass-outline" }} />
               </View>
             )}
           </View>

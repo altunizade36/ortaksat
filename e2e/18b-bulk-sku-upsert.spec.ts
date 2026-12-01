@@ -40,7 +40,7 @@ test("Toplu ilan SKU upsert: yeni oluşturur, aynı SKU ikinci yüklemede günce
   await page.goto("/toplu-ilan", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3500);
   const csv1 = `harici_kod,baslik,aciklama,fiyat,kategori,il,ilce,komisyon,stok,gorsel_url
-${sku},E2E SKU Ürünü Birinci [E2E-TEST],Toplu yukleme SKU test urunu aciklamasi yeterince uzun,1500,Elektronik,İstanbul,Kadıköy,15,3,`;
+${sku},E2E SKU Ürünü Birinci E2ETEST,Toplu yukleme SKU test urunu aciklamasi yeterince uzun,1500,Elektronik,İstanbul,Kadıköy,15,3,`;
   await pasteAndParse(page, csv1);
 
   let body = await page.locator("body").innerText();
@@ -63,7 +63,7 @@ ${sku},E2E SKU Ürünü Birinci [E2E-TEST],Toplu yukleme SKU test urunu aciklama
   await page.goto("/toplu-ilan", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(4000); // fetchMyListingSkus tamamlansın
   const csv2 = `harici_kod,baslik,aciklama,fiyat,kategori,il,ilce,komisyon,stok,gorsel_url
-${sku},E2E SKU Ürünü Guncel [E2E-TEST],Guncellenmis aciklama metni yeterince uzun olsun diye,2750,Elektronik,İstanbul,Kadıköy,18,7,`;
+${sku},E2E SKU Ürünü Guncel E2ETEST,Guncellenmis aciklama metni yeterince uzun olsun diye,2750,Elektronik,İstanbul,Kadıköy,18,7,`;
   await pasteAndParse(page, csv2);
 
   body = await page.locator("body").innerText();

@@ -23,7 +23,10 @@ const SUPA_URL = process.env.E2E_SUPABASE_URL || "https://akyzzdwbzgsnhdircuce.s
 const ANON = process.env.E2E_SUPABASE_ANON || "";
 
 export const E2E_PREFIX = "e2e_";
-export const E2E_LISTING_TAG = "[E2E-TEST]"; // ilan başlıklarına eklenir, temizlikte hedeflenir
+// İlan başlıklarına eklenir, temizlikte hedeflenir. Köşeli parantez artık başlık doğrulayıcısında
+// yasak (private.validate_listing_title → "süsleme") → tüm seedListing çağrıları 400 veriyordu.
+export const E2E_LISTING_TAG = "E2ETEST";
+const E2E_LEGACY_TAG = "[E2E-TEST]";
 
 /** Management API ile ham SQL çalıştırır (service_role gerektirmez). */
 export async function runSql<T = unknown>(query: string): Promise<T> {
@@ -167,7 +170,7 @@ export async function getUserId(email: string): Promise<string | null> {
 export async function cleanupAllE2E(): Promise<{ users: number; listings: number }> {
   const targetListings = `(
     select id from listings
-    where title like '%${E2E_LISTING_TAG}%'
+    where title like '%${E2E_LISTING_TAG}%' or title like '%${E2E_LEGACY_TAG}%'
        or owner_id in (select id from auth.users where email like '${E2E_PREFIX}%')
   )`;
   const del = await runSql<Array<Record<string, unknown>>>(`

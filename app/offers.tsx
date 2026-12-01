@@ -2,7 +2,7 @@ import { displayListingTitle } from "@/lib/listing-title";
 import {isMobileApp} from "@/lib/mobile-app";
 import {MobileOffers} from "@/components/mobile/offers";
 import { MaterialCommunityIcons } from "@/components/icons";
-import { useRouter } from "expo-router";
+import { type Href, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
@@ -11,7 +11,7 @@ import { AuthRequired } from "@/components/auth-gate";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { WebContainer } from "@/components/web-container";
 import { WebFooter } from "@/components/web-landing";
-import { Card, EmptyState, SectionTitle } from "@/components/ui";
+import { Card, EmptyState, PressLink, SectionTitle } from "@/components/ui";
 import { moneyIn } from "@/lib/format";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useMounted } from "@/lib/layout";
@@ -49,6 +49,10 @@ function OffersInner() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [offers, currentUser.id]
   );
+  // Satıcıya GELEN teklifler (uygulamada aynı ekranda "Gelen Teklifler" sekmesi var; web'de yalnız
+  // gönderilenler görünüyordu → satıcı burada gelen teklifinden habersiz kalıyordu).
+  const incomingPending = offers.filter((o) => o.sellerId === currentUser.id && o.status === "pending").length;
+  const incomingTotal = offers.filter((o) => o.sellerId === currentUser.id).length;
   const open = mine.filter((o) => o.status === "pending" || o.status === "countered");
   const closed = mine.filter((o) => o.status !== "pending" && o.status !== "countered");
 
@@ -170,6 +174,17 @@ function OffersInner() {
               {translateCopy("OrtakSat para tutmaz — kabul edilen teklifte ödeme ve teslimatı satıcıyla doğrudan yaparsın.", language)}
             </Text>
           </Card>
+
+          {incomingTotal > 0 ? (
+            <PressLink href={"/seller?tab=teklifler" as Href} accessibilityLabel={translateCopy("Gelen teklifler", language)} style={{ alignItems: "center", backgroundColor: incomingPending ? colors.goldSoft : colors.surface, borderColor: incomingPending ? colors.gold : colors.line, borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
+              <MaterialCommunityIcons name="inbox-arrow-down-outline" size={22} color={incomingPending ? colors.gold : colors.primaryDark} />
+              <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy("İlanlarına gelen teklifler", language)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{incomingPending ? `${incomingPending} ${translateCopy("teklif yanıtını bekliyor", language)}` : `${incomingTotal} ${translateCopy("teklif · Satıcı panelinde yönet", language)}`}</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
+            </PressLink>
+          ) : null}
 
           {/* Stat çipleri (app hero/chip paritesi — eskiden başlık çıplaktı). */}
           {mine.length > 0 ? (

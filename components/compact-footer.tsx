@@ -34,7 +34,10 @@ export function CompactFooter() {
   // UYGULAMA: site alt bilgisi (Hakkımızda · KVKK · … · © 2026) çizilmez — uygulamada web sayfası izlenimi veriyordu.
   // Aynı bağlantılar Menü → "Yasal ve Destek" altında; mağaza incelemesi için gereken hesap silme Hesap Ayarları'nda.
   if (isMobileApp) return null;
-  return <View style={{ alignSelf: "center", flexShrink: 0, marginTop: "auto", paddingTop: 14, width: nestedMobile && mounted && width > 0 ? width : "100%" }}>
+  // Genişlik HER ekranda pencere genişliği (yalnız <1000 değil): masaüstünde dar sütunlu sayfalarda
+  // (Destek, Güven Merkezi, Ayarlar…) alt bilgi sütuna sıkışıyordu; düzen standardı tam genişlik.
+  // Ortalanmış taşma, kaydırma alanının yatay kesmesiyle sınırlanır (yatay kaydırma çubuğu oluşmaz).
+  return <View style={{ alignSelf: "center", flexShrink: 0, marginTop: "auto", paddingTop: 14, width: mounted && width > 0 ? width : "100%" }}>
     <View testID="compact-footer" accessibilityLabel={translateCopy("Bilgi ve yasal bağlantılar", language)} style={{ alignItems: "center", alignSelf: "stretch", backgroundColor: "#F1F4FC", borderTopColor: colors.primary, borderTopWidth: 2, flexGrow: 0, flexShrink: 0, gap: 2, justifyContent: "center", minHeight: nestedMobile ? 132 : 112, paddingHorizontal: 16, paddingVertical: 10 }}>
       {/* Uygulama bağlantısı: sunucu anahtarı kapalıyken hiçbir şey çizmez (bkz. components/app-store-link.tsx). */}
       <AppStoreFooterRow compact={nestedMobile} />

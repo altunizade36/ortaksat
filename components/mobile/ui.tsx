@@ -1,4 +1,5 @@
 import { CompactFooter } from "@/components/compact-footer";
+import { useIsWideWeb } from "@/lib/layout";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type RefreshControlProps, type StyleProp, type ViewStyle } from "react-native";
@@ -57,6 +58,10 @@ export function fitPillText(candidates: string[], budget: number, fontSize = 10)
 
 export function MobileScreen({ children, title, right, bottom, scroll = true, back = true, contentStyle, onBack, footer, headerShown = false, keyboardBehavior, refreshControl, onEndReached }: { children: ReactNode; title?: string; right?: ReactNode; bottom?: ReactNode; scroll?: boolean; back?: boolean; contentStyle?: StyleProp<ViewStyle>; onBack?: () => void; footer?: ReactNode; headerShown?: boolean; keyboardBehavior?: "height" | "padding" | "position"; /** Aşağı çekerek yenileme (yalnız scroll=true). */ refreshControl?: ReactElement<RefreshControlProps>; /** İçeriğin sonuna ~600 dp kala çağrılır (sonsuz kaydırma); çağıran kendi kilidini tutar. */ onEndReached?: () => void }) {
   const { insets, maxWidth } = useMobileLayout();
+  // MASAÜSTÜ WEB: site üst çubuğu (logo, arama, menü) HER ZAMAN görünür. Varsayılan headerShown=false
+  // uygulama için doğru, ama web'de de uygulanınca Destek Taleplerim, Raporlar, Ortaklık detayı gibi
+  // ekranlar masaüstünde çıplak açılıyordu (kullanıcı siteye geri dönemiyordu).
+  const wideWeb = useIsWideWeb();
   // KLAVYE: Android'de de "padding". Kenardan kenara düzende (Android 15+, SDK 58) sistem pencereyi klavye için
   // KÜÇÜLTMÜYOR; davranış verilmeyince alttaki giriş alanı klavyenin ALTINDA kalıyordu — sohbette yazılan metin
   // ve Gönder düğmesi görünmüyordu (2026-11-13, emülatörde görüldü). Giriş ekranı aynı nedenle zaten "padding".
@@ -65,7 +70,7 @@ export function MobileScreen({ children, title, right, bottom, scroll = true, ba
   // (Engellenen Kullanıcılar, Piyasa Fiyat Analizi, Alıcı Bulma Merkezi) → uygulamada içerik kendi boyunda kalır.
   // Web'de içerik büyümeyen bir kutuya sarılır: boş alan yalnız alt bilginin üst boşluğuna gider, kutulara değil.
   return <KeyboardAvoidingView behavior={keyboardBehavior ?? (Platform.OS === "web" ? undefined : "padding")} style={ms.screen}>
-    <Stack.Screen options={{ headerShown }} />
+    <Stack.Screen options={{ headerShown: headerShown || wideWeb }} />
     {title ? <View style={{ paddingTop: insets.top, backgroundColor: mobile.canvas }}><MobileHeader title={title} right={right} back={back} onBack={onBack} /></View> : null}
     {scroll ? <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={refreshControl} scrollEventThrottle={onEndReached ? 120 : undefined} onScroll={onEndReached ? (event) => { const n = event.nativeEvent; if (n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 600) onEndReached(); } : undefined} contentContainerStyle={[{ flexGrow: Platform.OS === "web" ? 1 : 0, width: "100%", maxWidth, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 0, paddingTop: title ? 4 : insets.top }, contentStyle]}>{Platform.OS === "web" ? <View>{children}</View> : children}{footer ?? <CompactFooter />}</ScrollView> : <View style={[{ flex: 1, width: "100%", maxWidth, alignSelf: "center" }, contentStyle]}>{children}</View>}
     {bottom}

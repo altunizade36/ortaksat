@@ -71,7 +71,7 @@ function Security() {
     {/* ŞİFRESİZ HESAP (yalnız Google/Apple ile giriş): eskiden üç form da çiziliyor, "Şifreyi Güncelle" hep pasif
         duruyordu — kullanıcı çalışmayan alanları dolduruyordu. Bu hesaplarda şifre ve e-posta giriş sağlayıcısında
         yönetilir; onun yerine tek açıklama kartı gösterilir. */}
-    {providers !== null && !passwordIdentity ? <MobileCard style={{ backgroundColor: mobile.tealSoft }}>
+    {providers !== null && !passwordIdentity && providers.some(p => p !== "email") ? <MobileCard style={{ backgroundColor: mobile.tealSoft }}>
       <Text style={ms.section}>Giriş Yöntemin: {providerLabel(providers)}</Text>
       <Text style={ms.muted}>Bu hesapta OrtakSat şifresi yok; {providerLabel(providers)} hesabınla giriş yapıyorsun. Şifren, iki adımlı doğrulaman ve e-posta adresin o hesabın güvenlik ayarlarından yönetilir. Tanımadığın bir giriş görürsen aşağıdan tüm cihazlardan çıkış yap.</Text>
     </MobileCard> : null}

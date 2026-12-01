@@ -672,9 +672,9 @@ export async function fetchListingsBySellers(sellerIds: string[]): Promise<{ lis
     .from("listing_public_cards").select("*").in("owner_id", uniq).order("created_at", { ascending: false }).limit(120);
   if (error) return null;
   const feedListings = ((data ?? []) as PublicListingCardRow[]).map(mapListing).filter((l) => l.status === "active");
-  const feedOwnerIds = Array.from(new Set(feedListings.map((l) => l.ownerId)));
-  if (feedOwnerIds.length === 0) return { listings: [], users: [] };
-  const { data: feedProfiles } = await supabase.from("profiles").select(PUBLIC_PROFILE_COLUMNS).in("id", feedOwnerIds);
+  // Profiller İSTENEN TÜM satıcılar için: aktif ilanı olmayan takip edilen satıcı da listede
+  // (ad/fotoğraf/mağaza bağlantısı/takibi bırak) görünsün; eskiden yalnız ilanı olanlar geliyordu.
+  const { data: feedProfiles } = await supabase.from("profiles").select(PUBLIC_PROFILE_COLUMNS).in("id", uniq);
   const feedUsers = ((feedProfiles ?? []) as ProfileRow[]).map(mapProfile);
   return { listings: feedListings, users: feedUsers };
 }

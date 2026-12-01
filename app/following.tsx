@@ -1,12 +1,14 @@
 import { MaterialCommunityIcons } from "@/components/icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 
 import { AuthRequired } from "@/components/auth-gate";
 import { colors } from "@/components/colors";
 import { ListingCard } from "@/components/listing-card";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
+import { UserAvatar } from "@/components/user-avatar";
+import { headingLevel } from "@/lib/heading";
 import { PrimaryButton } from "@/components/ui";
 import { WebFooter } from "@/components/web-landing";
 import { translateCopy, useLanguage } from "@/lib/i18n";
@@ -38,7 +40,7 @@ function FollowingInner() {
   const { language } = useLanguage();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { currentUser, followedSellerIds, findUser, listings, refreshUserData } = useStore();
+  const { followedSellerIds, findUser, listings, refreshUserData, toggleFollow } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
 
   const gap = 8;
@@ -85,7 +87,7 @@ function FollowingInner() {
           </View>
           <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
             <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-              <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{translateCopy("Takip Ettiklerin", language)}</Text>
+              <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{translateCopy("Takip Ettiklerin", language)}</Text>
               {followedSellerIds.length > 0 ? (
                 <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 }}>
                   <Text style={{ color: colors.primaryDark, fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{followedSellerIds.length}</Text>
@@ -99,6 +101,30 @@ function FollowingInner() {
             </Text>
           </View>
         </View>
+
+        {/* Takip edilen SATICILAR: kimi takip ettiğini gör, mağazasına geç, takibi buradan bırak.
+            Eskiden sayfa yalnız ilanları gösteriyordu; ilanı olmayan satıcı hiç görünmüyordu. */}
+        {followedSellerIds.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
+            {followedSellerIds.map((sellerId) => {
+              const seller = resolveOwner(sellerId);
+              const activeCount = items.filter((l) => l.ownerId === sellerId).length;
+              const name = seller?.name || translateCopy("Satıcı", language);
+              return (
+                <View key={sellerId} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, gap: 6, paddingHorizontal: 12, paddingVertical: 12, width: 148 }}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`${name} ${translateCopy("mağazası", language)}`} onPress={() => router.push(`/store/${sellerId}` as never)} style={{ alignItems: "center", gap: 6, width: "100%" }}>
+                    <UserAvatar uri={seller?.avatar} name={name} size={52} />
+                    <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800", maxWidth: "100%" }}>{name}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{activeCount > 0 ? `${activeCount} ${translateCopy("aktif ilan", language)}` : translateCopy("Aktif ilan yok", language)}</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${translateCopy("takibini bırak", language)}`} onPress={() => toggleFollow(sellerId)} hitSlop={6} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 32, paddingHorizontal: 12, width: "100%" }}>
+                    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Takibi bırak", language)}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {loading ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
