@@ -5,6 +5,7 @@ import { displayListingTitle } from "@/lib/listing-title";
 import { useEffect, useMemo, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -885,7 +886,9 @@ export function MobileProfile({
           if (value === "İlanı Gör") router.push(`/listing/${l.id}` as never);
           else if (value === "Düzenle")
             router.push(`/listing-edit/${l.id}` as never);
-          else
+          // iOS: seçenek sayfası (Modal) kapanırken açılan Alert yutuluyordu → onay hiç çıkmıyor, işlem
+          // yapılamıyordu. Onay, kapanma animasyonu bittikten sonra açılır (bkz. mobile/messages.tsx).
+          else setTimeout(() =>
             Alert.alert(
               value,
               `“${displayListingTitle(l.title)}” ilanının durumu güncellenecek.`,
@@ -919,7 +922,7 @@ export function MobileProfile({
                   },
                 },
               ],
-            );
+            ), Platform.OS === "ios" ? 420 : 120);
         }}
       />
     </MobileScreen>

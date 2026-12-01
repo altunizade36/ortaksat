@@ -49,9 +49,10 @@ export default function BlockedUsersScreen() {
 
 function BlockedUsersInner() {
   const { language } = useLanguage();
-  const { blockedUserIds, unblockUser, findUser, backendMode } = useStore();
+  const { blockedUserIds, unblockUser, findUser, backendMode, accountLoaded } = useStore();
   const [profiles, setProfiles] = useState<BlockedProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const isWideWeb = useIsWideWeb();
@@ -62,6 +63,7 @@ function BlockedUsersInner() {
     setBusyId(id);
     try {
       const ok = await unblockUser(id);
+      if (ok) setProfiles((ps) => ps.filter((p) => p.id !== id));
       showToast(translateCopy(ok ? "Engel kaldırıldı" : "Engel kaldırılamadı. Tekrar dene.", language));
     } catch {
       showToast(translateCopy("Engel kaldırılamadı. Tekrar dene.", language));
@@ -72,8 +74,10 @@ function BlockedUsersInner() {
 
   const load = useCallback(async () => {
     if (backendMode !== "supabase") { setProfiles([]); setLoading(false); return; }
-    // Profil zenginleştirmesi başarısız olsa da iskelet takılı kalmasın (liste id'lerden yine çizilir).
-    try { setProfiles(await fetchBlockedProfiles()); } catch { /* yoksay */ } finally { setLoading(false); }
+    // Sunucu listesi (my_blocked_profiles) ASIL kaynaklardan biri: girişte blockedUserIds yüklenemezse
+    // ekran "Engellenen kimse yok" diyordu. Hata artık görünür ve yeniden denenebilir.
+    setLoadError(false);
+    try { setProfiles(await fetchBlockedProfiles(true)); } catch { setLoadError(true); } finally { setLoading(false); }
   }, [backendMode]);
 
   useEffect(() => { void load(); }, [load]);
@@ -84,7 +88,9 @@ function BlockedUsersInner() {
   }, [load]);
 
   // blockedUserIds sürücü kaynak (engel kaldırınca anında güncellenir); profiller zenginleştirir.
-  const rows: Row[] = blockedUserIds.map((id) => {
+  // Birleşim: yerel liste (engel kaldırınca anında güncellenir) + sunucu listesi (yerel boş kalsa da görünür).
+  const rowIds = Array.from(new Set([...blockedUserIds, ...profiles.map((p) => p.id)]));
+  const rows: Row[] = rowIds.map((id) => {
     const p = profiles.find((x) => x.id === id);
     if (p) return { id, name: p.name, avatar: p.avatarUrl, role: p.role };
     const u = findUser(id);
@@ -110,11 +116,17 @@ function BlockedUsersInner() {
           </Text>
         </View>
 
-        {loading ? (
+        {loadError ? (
+          <View style={{ alignItems: "flex-start", backgroundColor: colors.accentSoft, borderRadius: 12, gap: 8, padding: 12 }}>
+            <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 13, fontWeight: "800" }}>{translateCopy("Engellenen kullanıcılar sunucudan alınamadı.", language)}</Text>
+            <PrimaryButton tone="secondary" icon="refresh" onPress={() => { setLoading(true); void load(); }}>{translateCopy("Tekrar dene", language)}</PrimaryButton>
+          </View>
+        ) : null}
+        {loading || !accountLoaded ? (
           <View style={{ gap: 10 }}>
             {[0, 1, 2].map((i) => <View key={i} style={{ backgroundColor: colors.surfaceAlt, borderRadius: 14, height: 68 }} />)}
           </View>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && !loadError ? (
           <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, gap: 12, paddingHorizontal: 20, paddingVertical: 30 }}>
             <View style={{ alignItems: "center", alignSelf: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 62, justifyContent: "center", width: 62 }}>
               <MaterialCommunityIcons name="shield-check-outline" size={30} color={colors.primaryDark} />
@@ -150,7 +162,7 @@ function BlockedUsersInner() {
                   disabled={busyId !== null}
                   accessibilityState={{ disabled: busyId !== null }}
                   onPress={() => void unblock(row.id)}
-                  style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", flexShrink: 0, gap: 6, minHeight: 36, opacity: busyId === row.id ? 0.5 : pressed ? 0.7 : 1, paddingHorizontal: 14, paddingVertical: 8 })}
+                  style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", flexShrink: 0, gap: 6, minHeight: 44, opacity: busyId === row.id ? 0.5 : pressed ? 0.7 : 1, paddingHorizontal: 14, paddingVertical: 8 })}
                 >
                   <MaterialCommunityIcons name="account-check-outline" size={15} color={colors.primaryDark} />
                   <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Engeli kaldır", language)}</Text>

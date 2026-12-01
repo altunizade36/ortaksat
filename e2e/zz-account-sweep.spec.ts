@@ -44,7 +44,7 @@ test("girişli ekran taraması (masaüstü + telefon)", async ({ browser }) => {
   const report: unknown[] = [];
 
   for (const vp of [{ name: "desk", width: 1440, height: 900, mobile: false }, { name: "phone", width: 390, height: 844, mobile: true }]) {
-    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: vp.mobile, hasTouch: vp.mobile, locale: "tr-TR" });
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: process.env.SWEEP_TALL ? Number(process.env.SWEEP_TALL) : vp.height }, isMobile: vp.mobile, hasTouch: vp.mobile, locale: "tr-TR" });
     const session = await sessionJson(email);
     const key = `sb-${new URL(process.env.E2E_SUPABASE_URL || "https://akyzzdwbzgsnhdircuce.supabase.co").hostname.split(".")[0]}-auth-token`;
     await ctx.addInitScript(([k, v]) => { try { window.localStorage.setItem(k, v); } catch { /* yok */ } }, [key, session]);
@@ -57,6 +57,7 @@ test("girişli ekran taraması (masaüstü + telefon)", async ({ browser }) => {
       errs.length = 0;
       await page.goto(path, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(4500);
+      if (process.env.SWEEP_FULL === "1") await page.getByText("Tümünü Reddet", { exact: true }).first().click({ timeout: 1500 }).catch(() => {});
       const metrics = await page.evaluate(() => {
         const de = document.documentElement, vw = de.clientWidth;
         const clipped: string[] = [];
@@ -74,7 +75,7 @@ test("girişli ekran taraması (masaüstü + telefon)", async ({ browser }) => {
         return { overflow: de.scrollWidth - vw, clipped, h1: Array.from(document.querySelectorAll("h1")).map((h) => (h.textContent || "").trim().slice(0, 40)), url: location.pathname + location.search };
       });
       const file = `${vp.name}_${path.replace(/[/?=&]+/g, "_").replace(/^_/, "")}.png`;
-      await page.screenshot({ path: `${OUT}/${file}` });
+      await page.screenshot({ path: `${OUT}/${file}`, fullPage: process.env.SWEEP_FULL === "1" });
       report.push({ vp: vp.name, path, file, ...metrics, errs: Array.from(new Set(errs)).slice(0, 5) });
     }
     if (!vp.mobile) {

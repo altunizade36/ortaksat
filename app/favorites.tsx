@@ -373,7 +373,7 @@ function FavoritesScreenInner() {
 
       {/* Filtre çipleri + sıralama (masaüstü paritesi) */}
       <HorizontalScroll  showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingRight: 12 }}>
-        {([["all", "Tümü"], ["open", "Ortak satışa açık"], ["highcomm", "Yüksek komisyon"]] as const).map(([k, lbl]) => {
+        {([["all", "Tümü"], ["open", "Ortak satışa açık"], ["highcomm", "Yüksek komisyon"], ["recent", "Son eklenenler"]] as const).map(([k, lbl]) => {
           const on = favTab === k && !catFilter;
           return (
             <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} aria-pressed={on} onPress={() => { setFavTab(k); setCatFilter(null); }} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}>
@@ -382,6 +382,8 @@ function FavoritesScreenInner() {
           );
         })}
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={translateCopy("Sıralamayı değiştir", language)}
           onPress={() => setSortMode((["new", "priceAsc", "priceDesc", "commission"] as const)[((["new", "priceAsc", "priceDesc", "commission"] as const).indexOf(sortMode) + 1) % 4])}
           style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 12, paddingVertical: 7 }}
         >

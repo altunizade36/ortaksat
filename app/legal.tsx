@@ -1,6 +1,6 @@
 ﻿import { MaterialCommunityIcons } from "@/components/icons";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { Alert } from "@/lib/alert";
@@ -12,7 +12,8 @@ import { colors } from "@/components/colors";
 import { Seo } from "@/components/seo";
 import { LegalDisclaimer } from "@/components/legal-disclaimer";
 import { LegalLibrary } from "@/components/legal-library";
-import { Card, PrimaryButton, SectionTitle, StatusPill } from "@/components/ui";
+import { Card, PressLink, PrimaryButton, SectionTitle, StatusPill } from "@/components/ui";
+import { makeUuid } from "@/lib/live-service";
 import { WebFooter } from "@/components/web-landing";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useIsWideWeb } from "@/lib/layout";
@@ -31,10 +32,15 @@ export default function LegalScreen() {
   } = useStore();
   const router = useRouter();
   const isWideWeb = useIsWideWeb();
-  const [subject, setSubject] = useState("Destek talebi");
-  const [message, setMessage] = useState("Merhaba, OrtakSat hesabım veya ilan sürecim hakkında destek istiyorum.");
+  // Alanlar BOŞ başlar (eskiden hazır "Destek talebi / Merhaba…" metniyle anlamsız talepler gidiyordu).
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
   const [category, setCategory] = useState("Genel");
-  const [priority, setPriority] = useState("Normal");
+  const [sending, setSending] = useState(false);
+  const [sentOnce, setSentOnce] = useState(false);
+  const sendLock = useRef(false);
+  // Aynı talebin çift tıkla iki kez açılmaması: kimlik başarıya kadar sabit (sunucu tekrarında 23505).
+  const ticketId = useRef(makeUuid());
 
   async function acceptAll() {
     const results = await Promise.all([
@@ -48,9 +54,25 @@ export default function LegalScreen() {
   }
 
   async function sendSupport() {
-    const ok = await createSupportTicket(subject, message);
-    if (ok) showToast(translateCopy("Destek talebin alındı — kuyruğa eklendi", language));
-    else Alert.alert(translateCopy("Gönderilemedi", language), translateCopy("Canlı hesapla giriş yapıp konu ve mesaj yazmalısın.", language));
+    if (sendLock.current) return;
+    // Doğrulama /support ekranıyla AYNI (konu ≥3, mesaj ≥20 karakter; sunucu sınırları 100 / 2000).
+    if (subject.trim().length < 3) { Alert.alert(translateCopy("Konu eksik", language), translateCopy("Talebini kısaca özetleyen bir konu yaz (en az 3 karakter).", language)); return; }
+    if (message.trim().length < 20) { Alert.alert(translateCopy("Mesaj çok kısa", language), translateCopy("Sorunu anlayabilmemiz için en az 20 karakterle anlat.", language)); return; }
+    sendLock.current = true;
+    setSending(true);
+    try {
+      const ok = await createSupportTicket(subject.trim().slice(0, 100), message.trim().slice(0, 2000), { id: ticketId.current, category });
+      if (ok) {
+        showToast(translateCopy("Destek talebin alındı. Yanıt gelince bildirim alacaksın.", language));
+        setSubject(""); setMessage(""); setCategory("Genel"); setSentOnce(true);
+        ticketId.current = makeUuid();
+      } else Alert.alert(translateCopy("Gönderilemedi", language), translateCopy("Giriş yaptığından emin ol ve tekrar dene. Yazdıkların korunuyor.", language));
+    } catch {
+      Alert.alert(translateCopy("Gönderilemedi", language), translateCopy("Bağlantını kontrol edip tekrar dene. Yazdıkların korunuyor.", language));
+    } finally {
+      sendLock.current = false;
+      setSending(false);
+    }
   }
 
   // Hesap silme TEK ekranda yürür (/hesap-silme): neyin silindiği/saklandığı, 30 günlük süre,
@@ -69,9 +91,9 @@ export default function LegalScreen() {
       { q: "Uygunsuzluk durumunda nasıl destek alırım?", a: "Aşağıdaki formdan bir destek talebi oluşturabilir veya bir ilanı/kullanıcıyı Güven Merkezi üzerinden bildirebilirsiniz. Talebiniz kayıt altına alınır ve incelenir." }
     ];
     // Şu an yalnızca uygulama içi destek talebi aktiftir (telefon/WhatsApp hattı yoktur).
-    const channels: Array<{ icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; sub: string; cta: string; tint: string; color: string }> = [
-      { icon: "ticket-confirmation-outline", title: "Destek Talebi", sub: "Aşağıdaki formdan oluşturun", cta: "Talep Oluştur", tint: colors.infoSoft, color: colors.info },
-      { icon: "flag-outline", title: "İlan / Kullanıcı Bildirimi", sub: "Güven Merkezi üzerinden bildirin", cta: "Güven Merkezi", tint: colors.accentSoft, color: colors.accent }
+    const channels: Array<{ icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; sub: string; cta: string; tint: string; color: string; href: "/support" | "/trust" }> = [
+      { icon: "ticket-confirmation-outline", title: "Destek Talebi", sub: "Talep oluştur, yanıtları takip et", cta: "Taleplerim", tint: colors.infoSoft, color: colors.info, href: "/support" },
+      { icon: "flag-outline", title: "İlan / Kullanıcı Bildirimi", sub: "Güven Merkezi üzerinden bildirin", cta: "Güven Merkezi", tint: colors.accentSoft, color: colors.accent, href: "/trust" }
     ];
 
     return (
@@ -108,22 +130,24 @@ export default function LegalScreen() {
                   <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>Destek Talebi Oluştur</Text>
                   <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>Yaşadığınız sorun veya talebiniz için bize ulaşın. En kısa sürede dönüş yapacağız.</Text>
                   <DeskField label="Konu" value={subject} onChangeText={setSubject} placeholder="Talebinizi kısa bir özetle" />
-                  <View style={{ flexDirection: "row", gap: 12, zIndex: 20 }}>
-                    <View style={{ flex: 1, zIndex: 20 }}><DeskSelect label="Kategori" value={category} options={["Genel", "İlan & Ortaklık", "Komisyon", "Güvenlik", "Hesap", "Teknik"]} onSelect={setCategory} /></View>
-                    <View style={{ flex: 1, zIndex: 10 }}><DeskSelect label="Öncelik" value={priority} options={["Düşük", "Normal", "Yüksek"]} onSelect={setPriority} /></View>
-                  </View>
+                  <View style={{ zIndex: 20 }}><DeskSelect label="Kategori" value={category} options={["Genel", "İlan & Ortaklık", "Komisyon", "Güvenlik", "Hesap", "Teknik"]} onSelect={setCategory} /></View>
                   <DeskField label="Mesajınız" value={message} onChangeText={setMessage} multiline placeholder="Lütfen talebinizi detaylı olarak açıklayın." />
-                  <Pressable onPress={() => void sendSupport()} style={{ alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primary, borderRadius: 10, flexDirection: "row", gap: 7, paddingHorizontal: 20, paddingVertical: 12 }}>
-                    <MaterialCommunityIcons name="send" size={16} color="#FFFFFF" />
-                    <Text style={{ color: "#FFFFFF", fontSize: 13.5, fontWeight: "900" }}>Talebi Gönder</Text>
-                  </Pressable>
+                  <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    <Pressable accessibilityRole="button" accessibilityState={{ disabled: sending }} disabled={sending} onPress={() => void sendSupport()} style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 10, flexDirection: "row", gap: 7, minHeight: 44, opacity: sending ? 0.6 : 1, paddingHorizontal: 20 }}>
+                      <MaterialCommunityIcons name="send" size={16} color="#FFFFFF" />
+                      <Text style={{ color: "#FFFFFF", fontSize: 13.5, fontWeight: "900" }}>{sending ? "Gönderiliyor…" : "Talebi Gönder"}</Text>
+                    </Pressable>
+                    <PressLink href="/support" style={{ alignItems: "center", flexDirection: "row", gap: 5, minHeight: 44, paddingHorizontal: 6 }}>
+                      <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{sentOnce ? "Talebini takip et →" : "Taleplerimi gör →"}</Text>
+                    </PressLink>
+                  </View>
                 </View>
 
                 <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, flexBasis: 320, flexGrow: 1, gap: 12, minWidth: 0, padding: 20 }}>
                   <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>Hesap Silme / Veri Talebi</Text>
                   <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>Hesabınızı silmek veya kişisel verilerinizle ilgili talepte bulunmak için aşağıdaki seçenekleri kullanabilirsiniz.</Text>
                   {[
-                    { icon: "shield-remove-outline" as const, t: "Hesabınız silindiğinde tüm verileriniz kalıcı olarak silinir." },
+                    { icon: "shield-remove-outline" as const, t: "Silme talebinden sonra 30 gün içinde vazgeçebilirsiniz; süre dolunca hesabınız kalıcı olarak silinir." },
                     { icon: "timer-sand" as const, t: "KVKK kapsamında talepleriniz en geç 30 gün içinde sonuçlandırılır." },
                     { icon: "file-document-outline" as const, t: "Veri görüntüleme, düzeltme ve taşıma taleplerini KVKK sayfasından oluşturabilirsiniz." }
                   ].map((r) => (
@@ -134,7 +158,7 @@ export default function LegalScreen() {
                   ))}
                   <View style={{ alignItems: "flex-start", backgroundColor: colors.warningSoft, borderRadius: 10, flexDirection: "row", gap: 8, padding: 11 }}>
                     <MaterialCommunityIcons name="alert-outline" size={16} color={colors.warning} style={{ marginTop: 1 }} />
-                    <Text style={{ color: colors.muted, flex: 1, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>Bu işlem geri alınamaz. Devam etmeden önce lütfen koşulları dikkatle okuyun.</Text>
+                    <Text style={{ color: colors.muted, flex: 1, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>Silme talebi 30 gün boyunca iptal edilebilir; bu süre dolunca işlem geri alınamaz. Devam etmeden önce koşulları okuyun.</Text>
                   </View>
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <Link href="/kvkk" asChild>
@@ -172,7 +196,8 @@ export default function LegalScreen() {
                       <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{c.title}</Text>
                       <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600" }}>{c.sub}</Text>
                     </View>
-                    <View style={{ borderColor: colors.line, borderRadius: 8, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 5 }}><Text style={{ color: colors.primaryDark, fontSize: 10.5, fontWeight: "800" }}>{c.cta}</Text></View>
+                    {/* Eskiden düz View'du (basılamıyordu) → gerçek bağlantı. */}
+                    <PressLink href={c.href} accessibilityLabel={c.cta} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 8, borderWidth: 1, justifyContent: "center", minHeight: 36, paddingHorizontal: 10 }}><Text style={{ color: colors.primaryDark, fontSize: 11, fontWeight: "800" }}>{c.cta}</Text></PressLink>
                   </View>
                 ))}
               </View>
@@ -242,9 +267,10 @@ export default function LegalScreen() {
 
         <Card>
           <SectionTitle title="Destek talebi" />
-          <Field label="Konu" value={subject} onChangeText={setSubject} />
-          <Field label="Mesaj" value={message} onChangeText={setMessage} multiline />
-          <PrimaryButton onPress={() => void sendSupport()}>Destek Talebi Gönder</PrimaryButton>
+          <Field label="Konu" value={subject} onChangeText={setSubject} placeholder="Talebini kısa bir özetle" />
+          <Field label="Mesaj" value={message} onChangeText={setMessage} multiline placeholder="Sorunu ayrıntılı anlat (en az 20 karakter)" />
+          <PrimaryButton disabled={sending} onPress={() => void sendSupport()}>{sending ? "Gönderiliyor…" : "Destek Talebi Gönder"}</PrimaryButton>
+          <PrimaryButton tone="secondary" href="/support">{sentOnce ? "Talebini takip et" : "Taleplerimi gör"}</PrimaryButton>
         </Card>
 
         <Card>
@@ -333,12 +359,14 @@ function Field({
   label,
   value,
   onChangeText,
-  multiline
+  multiline,
+  placeholder
 }: {
   label: string;
   value: string;
   onChangeText: (value: string) => void;
   multiline?: boolean;
+  placeholder?: string;
 }) {
   const { language } = useLanguage();
   return (
@@ -350,6 +378,8 @@ function Field({
         value={value}
         onChangeText={onChangeText}
         multiline={multiline}
+        placeholder={placeholder}
+        accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         style={{
           backgroundColor: "#FAFBFC",

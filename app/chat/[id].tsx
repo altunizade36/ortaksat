@@ -14,6 +14,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { chatStarters, takeChatDraft } from "@/lib/chat-starters";
+import { useOlderMessages } from "@/lib/use-older-messages";
 import { bubbleRadius } from "@/lib/chat-bubble";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
@@ -140,6 +141,8 @@ function ChatScreenInner() {
       .filter((item) => item.conversationId === (conversationId ?? id))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || ((idx.get(b.id) ?? 0) - (idx.get(a.id) ?? 0)));
   }, [id, conversationId, messages]);
+  // Sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
+  const older = useOlderMessages(conversationId, conversationMessages);
 
   if (isWideWeb) {
     return (
@@ -325,7 +328,16 @@ function ChatScreenInner() {
         style={{ flex: 1 }}
         contentContainerStyle={{ backgroundColor: colors.background, flexGrow: 1, justifyContent: conversationMessages.length === 0 ? "center" : "flex-start", padding: 12, paddingBottom: 16 }}
       >
-        {conversationMessages.length === 0 ? (
+        {older.hasOlder || older.olderError ? (
+          <View style={{ alignItems: "center", marginBottom: 10 }}>
+            <Pressable accessibilityRole="button" disabled={older.loadingOlder} onPress={() => void (older.olderError ? older.retryOlder() : older.loadOlder())} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 40, paddingHorizontal: 16 }}>
+              <MaterialCommunityIcons name={older.olderError ? "refresh" : "history"} size={16} color={colors.primaryDark} />
+              <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{older.loadingOlder ? translateCopy("Yükleniyor…", language) : older.olderError ? translateCopy("Geçmiş yüklenemedi · Tekrar dene", language) : translateCopy("Daha eski mesajlar", language)}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {conversationMessages.length === 0 && !older.historyReady ? <ActivityIndicator color={colors.primary} /> : null}
+        {conversationMessages.length === 0 && older.historyReady ? (
           <EmptyState title={language === "en" ? "No messages yet" : "Henüz mesaj yok"} body={language === "en" ? "Write the first message and start the conversation." : "İlk mesajı yaz ve konuşmayı başlat."} mascot="mobile" />
         ) : null}
         {/* PERF: baloncuklar memo'lu ayrı bileşende → composer'a her tuş vuruşunda (body
@@ -365,7 +377,7 @@ function ChatScreenInner() {
       ) : null}
 
       {/* BAŞLANGIÇ ÖNERİLERİ: sohbet boşken görünür. Dokunmak yalnız yazı kutusunu doldurur; mesajı kullanıcı gönderir. */}
-      {!blockedHere && !blockedByOther && currentConversation.status === "open" && conversationMessages.length === 0 && !body.trim() ? (
+      {!blockedHere && !blockedByOther && currentConversation.status === "open" && conversationMessages.length === 0 && older.historyReady && !body.trim() ? (
         <View testID="chat-starters" style={{ backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, gap: 6, paddingTop: 9 }}>
           <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "700", paddingHorizontal: 12 }}>{translateCopy("Mesajını yaz ya da bir öneriye dokun; kutuya yazılır, göndermek sana kalır.", language)}</Text>
           <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingBottom: 2 }}>

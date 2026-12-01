@@ -3,8 +3,8 @@ import { hasProfilePhoto } from "@/lib/profile-photo";
 import { MaterialCommunityIcons } from "@/components/icons";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
 
 import { Alert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
@@ -28,6 +28,8 @@ import { passwordStrength } from "@/lib/validation";
 import { isMobileApp } from "@/lib/mobile-app";
 import { MobileProfileEditor } from "@/components/mobile/profile-editor";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
+import { OptionSheet } from "@/components/option-sheet";
+import { districtsOfProvince, getDistrict, resolveProvinceByName } from "@/lib/locations";
 
 type SettingsSection = "personal" | "security" | "notifications" | "store" | "verification";
 
@@ -66,6 +68,40 @@ function ProfileEditScreenInner() {
   const [bio, setBio] = useState(currentUser.bio);
   const [expertise, setExpertise] = useState<string[]>(currentUser.expertiseCategories ?? []);
   const [city, setCity] = useState(currentUser.city ?? "");
+  // Herkese açık profil alanları (uygulamadaki düzenleyiciyle AYNI kurallar). Eskiden web'de hiç yoktu:
+  // yalnız web kullanan kişi kullanıcı adı / web sitesi / Instagram / ilçe giremiyordu.
+  const [username, setUsername] = useState(currentUser.username ?? "");
+  const [usernameIssue, setUsernameIssue] = useState("");
+  const [website, setWebsite] = useState(currentUser.website ?? "");
+  const [instagram, setInstagram] = useState(currentUser.instagram ?? "");
+  const [districtId, setDistrictId] = useState<number | undefined>(currentUser.districtId);
+  const [districtOpen, setDistrictOpen] = useState(false);
+  // Dar düzen ?section= ile açılınca (Hesap Ayarları → Doğrulama / Mağaza) ilgili karta kaydır; eskiden sayfa
+  // başında, ikinci bir profil formuyla açılıyordu ve kullanıcı aradığı bölümü aşağıda bulmak zorundaydı.
+  const narrowScroll = useRef<ScrollViewInstance | null>(null);
+  const scrolledToSection = useRef(false);
+  const markSection = (key: string) => (e: LayoutChangeEvent) => {
+    if (scrolledToSection.current || key !== params.section) return;
+    scrolledToSection.current = true;
+    const y = e.nativeEvent.layout.y;
+    setTimeout(() => narrowScroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), 80);
+  };
+  const cityProvince = resolveProvinceByName(city);
+  const cityDistricts = cityProvince ? districtsOfProvince(cityProvince.id) : [];
+  // Seçili ilçe başka ile aitse (il değişti) geçersiz say.
+  const districtValid = districtId !== undefined && cityDistricts.some((d) => d.id === districtId);
+  useEffect(() => {
+    let alive = true;
+    setUsernameIssue("");
+    if (!username || username === currentUser.username) return;
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) { setUsernameIssue("3–30 karakter; küçük harf, rakam ve alt çizgi kullan."); return; }
+    const timer = setTimeout(() => {
+      void supabase?.from("profiles").select("id").eq("username", username).neq("id", currentUser.id).limit(1).then(({ data, error }) => {
+        if (alive && !error && data?.length) setUsernameIssue("Bu kullanıcı adı kullanılıyor.");
+      });
+    }, 400);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [username, currentUser.username, currentUser.id]);
   const [cityOpen, setCityOpen] = useState(false);
   const [citySearch, setCitySearch] = useState("");
   const [saving, setSaving] = useState(false);
@@ -99,14 +135,17 @@ function ProfileEditScreenInner() {
   // Güvenlik: giriş/oturum geçmişi + tüm cihazlardan çıkış
   const [loginHistory, setLoginHistory] = useState<LoginEvent[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
   const [signingOutAll, setSigningOutAll] = useState(false);
 
   const loadHistory = useCallback(async () => {
     if (!isLiveAccount) return;
     setHistoryLoading(true);
-    const rows = await fetchLoginHistory(currentUser.id);
-    setLoginHistory(rows);
-    setHistoryLoading(false);
+    setHistoryError(false);
+    // try/finally: istek atarsa "Yükleniyor…" sonsuza kalıyordu; hata artık "kayıt yok" gibi görünmez.
+    try { setLoginHistory(await fetchLoginHistory(currentUser.id, 15, true)); }
+    catch { setHistoryError(true); }
+    finally { setHistoryLoading(false); }
   }, [isLiveAccount, currentUser.id]);
 
   useEffect(() => { void loadHistory(); }, [loadHistory]);
@@ -224,6 +263,19 @@ function ProfileEditScreenInner() {
       return;
     }
 
+    if ((username && !/^[a-z0-9_]{3,30}$/.test(username)) || usernameIssue === "Bu kullanıcı adı kullanılıyor.") {
+      Alert.alert(translateCopy("Kullanıcı adı", language), translateCopy("Geçerli ve kullanılmayan bir kullanıcı adı seç (3–30 karakter; küçük harf, rakam, alt çizgi).", language));
+      return;
+    }
+    if (website && (!/^https:\/\/[^\s]+$/i.test(website) || website.length > 200)) {
+      Alert.alert(translateCopy("Web sitesi", language), translateCopy("Web sitesi https:// ile başlamalı ve en fazla 200 karakter olmalı.", language));
+      return;
+    }
+    if (instagram && !/^[A-Za-z0-9_.]{1,30}$/.test(instagram)) {
+      Alert.alert(translateCopy("Instagram", language), translateCopy("Geçerli bir Instagram kullanıcı adı gir.", language));
+      return;
+    }
+
     setSaving(true);
     // Kullanıcı YENİ (yerel) bir FOTO seçtiyse: uploadProfileAvatar başarısızlıkta yerel uri'yi
     // geri döndürür → onu KALICI kaydetmek demek başka cihazda yüklenmeyen kırık avatar. AMA
@@ -245,7 +297,7 @@ function ProfileEditScreenInner() {
       catch { setSaving(false); Alert.alert(translateCopy("Kapak yüklenemedi", language), translateCopy("Kapak görselin yüklenemedi. Bağlantını kontrol edip tekrar dene.", language)); return; }
     }
     let ok = false;
-    try { ok = await updateProfile({ name, phone, avatar: uploadedAvatar, bio, expertiseCategories: expertise, city, cover: uploadedCover }); }
+    try { ok = await updateProfile({ name, phone, avatar: uploadedAvatar, removeAvatar: !uploadedAvatar && hasProfilePhoto(currentUser.avatar), bio, expertiseCategories: expertise, city, cover: uploadedCover, username, website, instagram, districtId: districtValid ? districtId : null }); }
     catch { ok = false; }
     finally { setSaving(false); }
 
@@ -265,6 +317,9 @@ function ProfileEditScreenInner() {
   // Hesap silme onay modalı (şifre doğrulaması + 30 gün geri alma) — her iki düzende ortak.
   const cityQuery = citySearch.trim();
   const filteredProvinces = cityQuery ? TR_PROVINCES.filter((p) => citySlug(p).includes(citySlug(cityQuery))) : TR_PROVINCES;
+  const districtSheet = (
+    <OptionSheet visible={districtOpen} title={translateCopy("İlçe seç", language)} value={districtValid ? getDistrict(districtId)?.name : undefined} allowClear options={cityDistricts.map((d) => d.name)} onClose={() => setDistrictOpen(false)} onSelect={(name) => { setDistrictOpen(false); setDistrictId(name ? cityDistricts.find((d) => d.name === name)?.id : undefined); }} />
+  );
   const cityModal = (
     <Modal visible={cityOpen} transparent animationType="fade" onRequestClose={() => setCityOpen(false)}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
@@ -283,7 +338,7 @@ function ProfileEditScreenInner() {
           <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 8, paddingHorizontal: 12 }}>
             <MaterialCommunityIcons name="magnify" size={18} color={colors.muted} />
             <TextInput value={citySearch} onChangeText={setCitySearch} placeholder={translateCopy("İl ara…", language)} placeholderTextColor={colors.muted} style={{ color: colors.ink, flex: 1, fontSize: inputFontSize, minWidth: 0, paddingVertical: 11 }} />
-            {citySearch ? <Pressable onPress={() => setCitySearch("")} hitSlop={8}><MaterialCommunityIcons name="close-circle" size={16} color={colors.subtle} /></Pressable> : null}
+            {citySearch ? <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Aramayı temizle", language)} onPress={() => setCitySearch("")} hitSlop={12} style={{ alignItems: "center", justifyContent: "center", minHeight: 40, minWidth: 40 }}><MaterialCommunityIcons name="close-circle" size={18} color={colors.subtle} /></Pressable> : null}
           </View>
           <ScrollView style={{ maxHeight: 372 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {city ? (
@@ -328,7 +383,7 @@ function ProfileEditScreenInner() {
 
     return (
       <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false} contentContainerStyle={{ backgroundColor: colors.background, flexGrow: 1, paddingBottom: 0 }} style={{ backgroundColor: colors.background }}>
-        {cityModal}
+        {cityModal}{districtSheet}
         <View style={{ alignSelf: "center", gap: 16, maxWidth: 1280, paddingHorizontal: 20, paddingTop: 16, width: "100%" }}>
         <View style={{ gap: 4 }}>
           <Text style={{ color: colors.ink, fontSize: 26, fontWeight: "900" }}>{translateCopy("Ayarlar", language)}</Text>
@@ -367,6 +422,12 @@ function ProfileEditScreenInner() {
                       <MaterialCommunityIcons name="image-plus" size={17} color={colors.primaryDark} />
                       <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{translateCopy("Fotoğraf yükle", language)}</Text>
                     </Pressable>
+                    {hasProfilePhoto(avatar) ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğrafı kaldır", language)} onPress={() => setAvatar("")} style={{ alignItems: "center", flexDirection: "row", gap: 6, minHeight: 36 }}>
+                        <MaterialCommunityIcons name="trash-can-outline" size={16} color={colors.accent} />
+                        <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Fotoğrafı kaldır", language)}</Text>
+                      </Pressable>
+                    ) : null}
                     <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600" }}>{translateCopy("JPG veya PNG, en fazla 5MB.", language)}</Text>
                   </View>
                 </View>
@@ -380,6 +441,7 @@ function ProfileEditScreenInner() {
                 </View>
                 <DeskField label={translateCopy("Bio", language)} value={bio} onChangeText={setBio} icon="text-account" multiline />
                 <CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />
+                <PublicProfileFields username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
                 <ExpertisePicker value={expertise} onChange={setExpertise} />
                 <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>{translateCopy("Rol, puan, yanıt oranı ve doğrulama durumu güvenlik nedeniyle elle değiştirilemez.", language)}</Text>
                 <Pressable disabled={saving} accessibilityRole="button" accessibilityState={{ disabled: saving }} onPress={() => void submit()} style={{ alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primary, borderRadius: 10, flexDirection: "row", gap: 7, opacity: saving ? 0.6 : 1, paddingHorizontal: 22, paddingVertical: 12 }}>
@@ -419,7 +481,7 @@ function ProfileEditScreenInner() {
                     <Text style={{ color: colors.accent, fontSize: 13, fontWeight: "800" }}>{translateCopy("Bu cihazdan çıkış yap", language)}</Text>
                   </Pressable>
                 </View>
-                <LoginHistoryCard history={loginHistory} loading={historyLoading} isLive={isLiveAccount} onRefresh={() => void loadHistory()} onSignOutAll={() => void signOutEverywhere()} signingOutAll={signingOutAll} />
+                <LoginHistoryCard history={loginHistory} loading={historyLoading} error={historyError} isLive={isLiveAccount} onRefresh={() => void loadHistory()} onSignOutAll={() => void signOutEverywhere()} signingOutAll={signingOutAll} />
               </View>
             ) : null}
 
@@ -533,8 +595,8 @@ function ProfileEditScreenInner() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-      {cityModal}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignSelf: "center", gap: 14, maxWidth: 760, padding: 16, paddingBottom: 110, width: "100%" }}>
+      {cityModal}{districtSheet}
+      <ScrollView ref={narrowScroll} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignSelf: "center", gap: 14, maxWidth: 760, padding: 16, paddingBottom: 110, width: "100%" }}>
         <Card>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
             <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderRadius: 999, height: 64, justifyContent: "center", overflow: "hidden", width: 64 }}>
@@ -551,6 +613,7 @@ function ProfileEditScreenInner() {
             </View>
           </View>
           <PrimaryButton icon="image-plus" tone="secondary" onPress={() => void pickAvatar()}>{translateCopy("Galeriden fotoğraf seç", language)}</PrimaryButton>
+          {hasProfilePhoto(avatar) ? <PrimaryButton icon="trash-can-outline" tone="secondary" onPress={() => setAvatar("")}>{translateCopy("Fotoğrafı kaldır", language)}</PrimaryButton> : null}
           <View style={{ gap: 8 }}>
             <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy("Kapak görseli", language)}</Text>
             <CoverField value={cover} onChange={setCover} disabled={saving} />
@@ -585,6 +648,7 @@ function ProfileEditScreenInner() {
           <Field label="Telefon" value={phone} onChangeText={setPhone} icon="phone-outline" keyboardType="phone-pad" />
           <Field label="Bio" value={bio} onChangeText={setBio} icon="text-account" multiline />
           <CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />
+          <PublicProfileFields username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
           <ExpertisePicker value={expertise} onChange={setExpertise} />
           <Text selectable style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
             {translateCopy("Rol, hesap durumu, telefon doğrulama, kimlik doğrulama, puan ve yanıt oranı güvenlik nedeniyle kullanıcı tarafından yükseltilemez.", language)}
@@ -595,7 +659,7 @@ function ProfileEditScreenInner() {
 
         {/* Mobil paritesi: şifre/bildirim/mağaza/doğrulama/hesap web'de vardı, mobilde yoktu. */}
         {isLiveAccount ? (
-          <>
+          <View onLayout={markSection("security")} style={{ gap: 14 }}>
             <Card>
               <SectionTitle title={translateCopy("Hesap güvenliği", language)} />
               {socialNotice ?? <>
@@ -607,18 +671,18 @@ function ProfileEditScreenInner() {
               <PrimaryButton icon="key-outline" tone="secondary" disabled={pwSaving} onPress={() => void changePassword()}>{pwSaving ? translateCopy("Güncelleniyor", language) : translateCopy("Şifreyi güncelle", language)}</PrimaryButton>
               </>}
             </Card>
-            <LoginHistoryCard compact history={loginHistory} loading={historyLoading} isLive={isLiveAccount} onRefresh={() => void loadHistory()} onSignOutAll={() => void signOutEverywhere()} signingOutAll={signingOutAll} />
-          </>
+            <LoginHistoryCard compact history={loginHistory} loading={historyLoading} error={historyError} isLive={isLiveAccount} onRefresh={() => void loadHistory()} onSignOutAll={() => void signOutEverywhere()} signingOutAll={signingOutAll} />
+          </View>
         ) : null}
 
-        <Card>
+        <View onLayout={markSection("notifications")}><Card>
           <SectionTitle title={translateCopy("Bildirim & Uygulama", language)} />
           <ToggleRow icon="email-outline" label="E-posta bildirimleri" desc="Talep, satış, komisyon ve mesaj olayları e-postana düşer." value={emailNotif} busy={emailBusy} onValueChange={toggleEmailNotif} />
           <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>{translateCopy("Önemli hareketler ayrıca uygulama içinde anlık bildirim olarak da gösterilir.", language)}</Text>
           {/* Dil seçici GİZLİ: uygulama şimdilik yalnız Türkçe (yukarıdaki masaüstü nota bakınız). */}
-        </Card>
+        </Card></View>
 
-        <Card>
+        <View onLayout={markSection("store")}><Card>
           <SectionTitle title={translateCopy("Mağaza", language)} />
           <Field label="Mağaza adı" value={storeName} onChangeText={setStoreName} icon="storefront-outline" />
           <View style={{ alignItems: "flex-start", backgroundColor: colors.infoSoft, borderRadius: 10, flexDirection: "row", gap: 8, padding: 11 }}>
@@ -626,9 +690,9 @@ function ProfileEditScreenInner() {
             <Text style={{ color: colors.muted, flex: 1, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{translateCopy("OrtakSat ödeme almaz veya tutmaz; IBAN/ödeme bilgisi istemez. Komisyon ödemesi ortak ile satıcı arasında doğrudan yapılır.", language)}</Text>
           </View>
           <PrimaryButton icon="content-save-outline" tone="secondary" disabled={storeSaving} onPress={() => void saveStore()}>{storeSaving ? translateCopy("Kaydediliyor", language) : translateCopy("Mağaza adını kaydet", language)}</PrimaryButton>
-        </Card>
+        </Card></View>
 
-        <Card>
+        <View onLayout={markSection("verification")}><Card>
           <SectionTitle title={translateCopy("Doğrulama durumu", language)} />
           {/* Zengin ikon-çipli satırlar (masaüstü paritesi — eskiden düz 3 pill'di). */}
           {[
@@ -651,7 +715,7 @@ function ProfileEditScreenInner() {
             <DeskField label={translateCopy("Instagram kullanıcı adı (doğrulama için)", language)} value={igHandle} onChangeText={setIgHandle} icon="instagram" placeholder="@kullaniciadi" />
           ) : null}
           <PrimaryButton icon="shield-check-outline" tone="secondary" onPress={() => startVerification(translateCopy("Doğrulama talebi", language))}>{translateCopy("Doğrulama talebi oluştur", language)}</PrimaryButton>
-        </Card>
+        </Card></View>
 
         {/* Tehlikeli bölge — web'deki accent-kart paritesi (eskiden mobilde çıplak buttondu). */}
         <View style={{ backgroundColor: colors.accentSoft, borderColor: colors.accent, borderRadius: 14, borderWidth: 1, gap: 8, padding: 14 }}>
@@ -676,19 +740,21 @@ function formatWhen(iso: string): string {
 }
 
 /** Giriş/oturum geçmişi + tüm cihazlardan çıkış kartı (masaüstü ve mobil ortak). */
-function LoginHistoryCard({ compact, history, loading, isLive, onRefresh, onSignOutAll, signingOutAll }: { compact?: boolean; history: LoginEvent[]; loading: boolean; isLive: boolean; onRefresh: () => void; onSignOutAll: () => void; signingOutAll: boolean }) {
+function LoginHistoryCard({ compact, history, loading, error, isLive, onRefresh, onSignOutAll, signingOutAll }: { compact?: boolean; history: LoginEvent[]; loading: boolean; error?: boolean; isLive: boolean; onRefresh: () => void; onSignOutAll: () => void; signingOutAll: boolean }) {
   const { language } = useLanguage();
   return (
     <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: compact ? 8 : 16, borderWidth: 1, gap: 12, padding: compact ? 14 : 22 }}>
       <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
         <MaterialCommunityIcons name="history" size={20} color={colors.primary} />
         <Text style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900" }}>{translateCopy("Son giriş etkinliği", language)}</Text>
-        <Pressable onPress={onRefresh} hitSlop={8} accessibilityLabel={translateCopy("Yenile", language)}><MaterialCommunityIcons name="refresh" size={18} color={colors.muted} /></Pressable>
+        <Pressable accessibilityRole="button" onPress={onRefresh} hitSlop={8} accessibilityLabel={translateCopy("Yenile", language)} style={{ alignItems: "center", justifyContent: "center", minHeight: 40, minWidth: 40 }}><MaterialCommunityIcons name="refresh" size={18} color={colors.muted} /></Pressable>
       </View>
       {!isLive ? (
         <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600", lineHeight: 18 }}>{translateCopy("Giriş geçmişi yalnızca canlı hesaplarda görüntülenir.", language)}</Text>
       ) : loading ? (
         <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>{translateCopy("Yükleniyor…", language)}</Text>
+      ) : error ? (
+        <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 12.5, fontWeight: "700" }}>{translateCopy("Giriş geçmişi yüklenemedi. Yenile ile tekrar dene.", language)}</Text>
       ) : history.length === 0 ? (
         <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>{translateCopy("Henüz kayıtlı giriş etkinliği yok.", language)}</Text>
       ) : (
@@ -815,6 +881,28 @@ function Field({
 }
 
 /** Şehir (il) seçici alanı — DeskField/Field görünümüyle uyumlu; basınca aranabilir il modalını açar. */
+function PublicProfileFields(p: { username: string; onUsername: (v: string) => void; usernameIssue: string; website: string; onWebsite: (v: string) => void; instagram: string; onInstagram: (v: string) => void; districtName?: string; hasCity: boolean; onPickDistrict: () => void }) {
+  const { language } = useLanguage();
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 4 }}>
+        <DeskField label={translateCopy("Kullanıcı adı", language)} value={p.username} onChangeText={(v) => p.onUsername(v.replace(/^@/, "").toLowerCase())} icon="at" placeholder="ornek_magaza" />
+        {p.usernameIssue ? <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 12, fontWeight: "700" }}>{translateCopy(p.usernameIssue, language)}</Text> : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("İlçe seç", language)} disabled={!p.hasCity} onPress={p.onPickDistrict} style={{ gap: 6, opacity: p.hasCity ? 1 : 0.55 }}>
+        <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("İlçe", language)}</Text>
+        <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 9, minHeight: 46, paddingHorizontal: 12 }}>
+          <MaterialCommunityIcons name="map-marker-radius-outline" size={18} color={colors.primary} />
+          <Text numberOfLines={1} style={{ color: p.districtName ? colors.ink : colors.muted, flex: 1, fontSize: 14, fontWeight: "600", minWidth: 0 }}>{p.districtName ?? (p.hasCity ? translateCopy("İlçe seç (isteğe bağlı)", language) : translateCopy("Önce şehir seç", language))}</Text>
+          <MaterialCommunityIcons name="chevron-down" size={18} color={colors.muted} />
+        </View>
+      </Pressable>
+      <DeskField label={translateCopy("Web sitesi (herkese açık)", language)} value={p.website} onChangeText={p.onWebsite} icon="web" placeholder="https://" />
+      <DeskField label={translateCopy("Instagram kullanıcı adı (herkese açık)", language)} value={p.instagram} onChangeText={(v) => p.onInstagram(v.replace(/^@/, ""))} icon="instagram" placeholder="kullaniciadi" />
+    </View>
+  );
+}
+
 function CityField({ value, onPress }: { value: string; onPress: () => void }) {
   const { language } = useLanguage();
   return (

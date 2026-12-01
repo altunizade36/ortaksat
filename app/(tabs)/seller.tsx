@@ -25,7 +25,7 @@ import { useIsWideWeb, useMounted } from "@/lib/layout";
 import { QuickStart } from "@/components/quick-start";
 import { MiniBarChart } from "@/components/mini-bar-chart";
 import { Card, EmptyState, Metric, PrimaryButton, SectionTitle, StatusPill } from "@/components/ui";
-import { commissionAmount, commissionValueLabel, effectiveCommissionAmount, money, moneyIn, partnershipBonusFor, partnershipProposal, partnershipTerms } from "@/lib/format";
+import { commissionAmount, commissionValueLabel, effectiveCommissionAmount, moneyGrouped, moneyIn, partnershipBonusFor, partnershipProposal, partnershipTerms } from "@/lib/format";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { haptic } from "@/lib/haptics";
 import { shareOrCopy } from "@/lib/share";
@@ -40,6 +40,11 @@ import { calculateUserTrustScores } from "@/lib/trust-score";
 import type { Lead, LeadSource, Listing, Partnership, PurchaseIntent, Sale, SaleStatus } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { saleStatusLabels } from "@/lib/status-labels";
+import { isDisputedSale, isOpenSale } from "@/lib/commission-buckets";
+import { listingStatusLabels } from "@/lib/mobile-listing";
+import { setChatDraft } from "@/lib/chat-starters";
+import { showToast } from "@/lib/toast";
+import { DisputeModal } from "@/components/dispute-modal";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
 import { WebContainer } from "@/components/web-container";
 
@@ -63,7 +68,8 @@ type SellerFilter = "all" | "needsAction" | "active" | "paused" | "withLeads" | 
 
 // Komisyonu satıcıdan hâlâ "beklenen" satış: ödenmemiş, iptal ve anlaşmazlık hariç.
 // (İptal/anlaşmazlık "bekleyen ödeme" sayılmamalı — aksi hâlde sonsuza dek nag eder.)
-const saleIsOwed = (s: { status: SaleStatus }) => s.status !== "paid" && s.status !== "cancelled" && s.status !== "disputed";
+// Tek tanım: lib/commission-buckets.ts (Kazançlarım ve Ortaklık merkezi de aynı kümeyi kullanır).
+const saleIsOwed = isOpenSale;
 
 export default function SellerScreen() {
   // Hidrasyon-gate (#418): SSG-verisiz ↔ istemci-veri uyuşmazlığı için mount'a
@@ -204,14 +210,23 @@ function SellerScreenInner() {
     }
     return out;
   }, [myLeads]);
-  const mySales = sales.filter((sale) => myListingIds.has(sale.listingId));
+  // Satıcının TÜM satışları — arşivlenen ilanlarınkiler DAHİL. Eskiden arşivlenen ilanın açık
+  // komisyonları panelden tamamen düşüyordu ve "Ödendi Bildir" yalnız ilan satırında olduğu için
+  // satıcı o komisyonu hiç kapatamıyordu (para akışı takılıyordu).
+  const ownedSales = sales.filter((sale) => {
+    const owner = listings.find((l) => l.id === sale.listingId)?.ownerId;
+    if (owner) return owner === currentUser.id;
+    const partnership = partnerships.find((p) => p.id === sale.partnershipId);
+    return partnership ? partnership.partnerId !== currentUser.id : false;
+  });
+  const mySales = ownedSales;
+  const archivedOpenSales = ownedSales.filter((sale) => !myListingIds.has(sale.listingId) && (isOpenSale(sale) || isDisputedSale(sale)));
   const myApplications = partnerships.filter((partnership) => myListingIds.has(partnership.listingId) && partnership.status === "pending");
   // "Açık/ödenecek" komisyon = henüz ödenmemiş AMA iptal/anlaşmazlık DIŞI satışlar.
   // cancelled (iptal) hiç ödenmez; disputed (çözülene dek) limbo — ikisi de "açık
   // komisyon" ve "panel temiz" sinyalini kalıcı bozmasın.
   const isOwedSale = saleIsOwed;
   const openCommission = mySales.filter(isOwedSale).reduce((sum, sale) => sum + sale.commissionAmount, 0);
-  const paidCommission = mySales.filter((sale) => sale.status === "paid").reduce((sum, sale) => sum + sale.commissionAmount, 0);
   // Anlaşmazlıktaki (disputed) komisyonlar "açık"tan düşülür ama gizlenmemeli — ayrı tile.
   const disputedCommission = mySales.filter((sale) => sale.status === "disputed").reduce((sum, sale) => sum + sale.commissionAmount, 0);
   const newLeads = myLeads.filter((lead) => lead.status === "new");
@@ -240,7 +255,7 @@ function SellerScreenInner() {
     if (filter === "paused" && listing.status !== "paused") return false;
     if (filter === "withLeads" && listingLeads.length === 0) return false;
     if (filter === "applications" && pendingApplications.length === 0) return false;
-    if (filter === "payments" && !listingSales.some((sale) => sale.status === "approved" || sale.status === "seller_paid" || sale.status === "return_pending" || sale.status === "disputed")) return false;
+    if (filter === "payments" && !listingSales.some((sale) => saleIsOwed(sale) || sale.status === "disputed")) return false;
     if (filter === "lowStock" && !(listing.status === "active" && listing.stockCount <= 3)) return false;
     if (tokens.length === 0) return true;
     if (matchesQuery(listing, undefined, tokens)) return true;
@@ -286,11 +301,17 @@ function SellerScreenInner() {
     );
   }
 
-  function openConversation(listingId: string, receiverId: string | undefined, body: string) {
+  // OTOMATİK MESAJ YOK (kural, bkz. lib/chat-starters.ts): sohbet boş açılır; öneri metni yalnız
+  // yazı kutusuna TASLAK olarak konur, kullanıcı düzenleyip kendisi gönderir. Eskiden bu metin
+  // tek dokunuşla karşı tarafa gidiyordu (talep satırında ham durum kodu "durum: new" dahil).
+  function openConversation(listingId: string, receiverId: string | undefined, draft?: string) {
     if (!receiverId) return;
-    const conversation = startConversation(listingId, receiverId, body);
-    if (conversation) router.push({ pathname: "/chat/[id]", params: { id: conversation.id } });
+    const conversation = startConversation(listingId, receiverId, "");
+    if (!conversation) return;
+    if (draft) setChatDraft(conversation.id, draft);
+    router.push({ pathname: "/chat/[id]", params: { id: conversation.id } });
   }
+  const [disputeSaleId, setDisputeSaleId] = useState<string | null>(null);
 
   // Platform dışı satışını yapan satıcı ilanı tek tuşla "Satıldı" işaretler (yayından kalkar,
   // istenirse tekrar aktifleştirilir). Talep/satış varsa uyarır ama engellemez.
@@ -350,17 +371,6 @@ function SellerScreenInner() {
     clearSelection();
   }
 
-  function confirmBulkRemove(ids: string[]) {
-    if (ids.length === 0) return;
-    Alert.alert(
-      translateCopy("Seçili ilanları kaldır", language),
-      `${ids.length} ${translateCopy("ilan pasife alınacak. İstediğinde tekrar yayınlayabilirsin.", language)}`,
-      [
-        { text: t("cancel"), style: "cancel" },
-        { text: translateCopy("Pasife Al", language), onPress: () => bulkStatus(ids, "paused") }
-      ]
-    );
-  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
@@ -386,9 +396,9 @@ function SellerScreenInner() {
         {/* KPI paneli (Trendyol Satıcı Merkezi tarzı) — tüm metrikler türetilmiş veriden. */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
           <KpiCard icon="storefront-outline" label={translateCopy("Aktif ilan", language)} value={`${myListings.filter((listing) => listing.status === "active").length}`} />
-          <KpiCard icon="cash-clock" label={translateCopy("Açık komisyon", language)} value={money(openCommission)} tone={openCommission > 0 ? "warn" : undefined} />
-          <KpiCard icon="cash-check" label={translateCopy("Ödenen komisyon", language)} value={money(paidCommission)} tone="ok" />
-          {disputedCommission > 0 ? <KpiCard icon="alert-octagon-outline" label={translateCopy("İhtilaflı komisyon", language)} value={money(disputedCommission)} tone="warn" /> : null}
+          <KpiCard icon="cash-clock" label={translateCopy("Açık komisyon", language)} value={moneyGrouped(mySales.filter(isOwedSale).map((sale) => ({ value: sale.commissionAmount, currency: listings.find((l) => l.id === sale.listingId)?.currency })))} tone={openCommission > 0 ? "warn" : undefined} />
+          <KpiCard icon="cash-check" label={translateCopy("Ödenen komisyon", language)} value={moneyGrouped(mySales.filter((sale) => sale.status === "paid").map((sale) => ({ value: sale.commissionAmount, currency: listings.find((l) => l.id === sale.listingId)?.currency })))} tone="ok" />
+          {disputedCommission > 0 ? <KpiCard icon="alert-octagon-outline" label={translateCopy("İhtilaflı komisyon", language)} value={moneyGrouped(mySales.filter((sale) => sale.status === "disputed").map((sale) => ({ value: sale.commissionAmount, currency: listings.find((l) => l.id === sale.listingId)?.currency })))} tone="warn" /> : null}
           <KpiCard icon="account-plus-outline" label={translateCopy("Bekleyen başvuru", language)} value={`${myApplications.length}`} tone={myApplications.length ? "warn" : undefined} />
           <KpiCard icon="account-clock-outline" label={translateCopy("Yeni talep", language)} value={`${newLeads.length}`} tone={newLeads.length ? "warn" : undefined} />
           <KpiCard icon="chart-line" label={translateCopy("Dönüşüm", language)} value={`%${totalConversionRate}`} />
@@ -484,7 +494,7 @@ function SellerScreenInner() {
                           { text: translateCopy("Kabul Et", language), onPress: () => void sellerRespondOffer(o.id, "accepted") }
                         ]
                       )}
-                      style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.success, borderRadius: 9, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
+                      style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.success, borderRadius: 9, flexDirection: "row", gap: 6, minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
                     >
                       <MaterialCommunityIcons name="check" size={15} color="#FFFFFF" />
                       <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Kabul Et", language)}</Text>
@@ -499,7 +509,7 @@ function SellerScreenInner() {
                           { text: translateCopy("Reddet", language), style: "destructive", onPress: () => void sellerRespondOffer(o.id, "rejected") }
                         ]
                       )}
-                      style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
+                      style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
                     >
                       <MaterialCommunityIcons name="close" size={15} color={colors.muted} />
                       <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Reddet", language)}</Text>
@@ -507,7 +517,7 @@ function SellerScreenInner() {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => { setCounterFor(o.id); setCounterAmount(""); setCounterErr(null); }}
-                      style={({ pressed }) => ({ alignItems: "center", borderColor: colors.primary, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
+                      style={({ pressed }) => ({ alignItems: "center", borderColor: colors.primary, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
                     >
                       <MaterialCommunityIcons name="swap-horizontal" size={15} color={colors.primaryDark} />
                       <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Karşı Teklif", language)}</Text>
@@ -515,7 +525,7 @@ function SellerScreenInner() {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => messageBuyer(o.listingId, o.buyerId)}
-                      style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 5, opacity: pressed ? 0.7 : 1, paddingHorizontal: 6, paddingVertical: 9 })}
+                      style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 5, minHeight: 40, opacity: pressed ? 0.7 : 1, paddingHorizontal: 6, paddingVertical: 9 })}
                     >
                       <MaterialCommunityIcons name="message-text-outline" size={15} color={colors.primaryDark} />
                       <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Mesaj", language)}</Text>
@@ -523,7 +533,7 @@ function SellerScreenInner() {
                   </View>
                   {counterFor === o.id ? (
                     <View style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
-                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Karşı teklif tutarın (₺)", language)}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{`${translateCopy("Karşı teklif tutarın", language)} (${({ USD: "$", EUR: "€" } as Record<string, string>)[l?.currency ?? "TRY"] ?? "₺"})`}</Text>
                       <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
                         <TextInput
                           value={counterAmount}
@@ -587,7 +597,7 @@ function SellerScreenInner() {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => messageBuyer(o.listingId, o.buyerId)}
-                      style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.primary, borderRadius: 9, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
+                      style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.primary, borderRadius: 9, flexDirection: "row", gap: 6, minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
                     >
                       <MaterialCommunityIcons name="message-text-outline" size={15} color="#FFFFFF" />
                       <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Alıcıyla mesajlaş", language)}</Text>
@@ -596,7 +606,7 @@ function SellerScreenInner() {
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => confirmMarkSold(o.listingId)}
-                        style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
+                        style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
                       >
                         <MaterialCommunityIcons name="check-circle-outline" size={15} color={colors.muted} />
                         <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Satıldı olarak işaretle", language)}</Text>
@@ -646,6 +656,34 @@ function SellerScreenInner() {
       {/* Satış hattı (funnel) — YALNIZ gerçek aktivite varken. Boş satıcıya sıfır-hunisi
           gösterme. Eski "Operasyon özeti" kartı KALDIRILDI: KPI grid'ini birebir tekrarlıyordu
           (aynı metrik 3-4 yerde → "karışık/dandik" hissinin ana kaynağı). */}
+      {/* ARŞİVLENEN İLANLARIN AÇIK KOMİSYONLARI — ilan listeden kalksa da borç/alacak kapanana dek burada. */}
+      {panelTab === "ozet" && archivedOpenSales.length > 0 ? (
+        <Card>
+          <SectionTitle title={translateCopy("Arşivlenen ilanların açık komisyonları", language)} action={`${archivedOpenSales.length}`} />
+          <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600", lineHeight: 18 }}>{translateCopy("İlan yayından kalksa da ortağına olan komisyon kapanana kadar burada takip edilir.", language)}</Text>
+          {archivedOpenSales.map((sale) => {
+            const archivedListing = listings.find((l) => l.id === sale.listingId);
+            const partner = findUser(partnerships.find((p) => p.id === sale.partnershipId)?.partnerId ?? "");
+            return (
+              <View key={sale.id} style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
+                <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                  <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "900" }}>{archivedListing ? displayListingTitle(archivedListing.title) : translateCopy("Arşivlenen ilan", language)}</Text>
+                    <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{partner?.name ?? translateCopy("Ortak", language)} · {moneyIn(sale.commissionAmount, archivedListing?.currency)}</Text>
+                  </View>
+                  <StatusPill label={saleLabels[sale.status]} tone={sale.status === "disputed" ? "warning" : "neutral"} />
+                </View>
+                {sale.status === "seller_paid" ? (
+                  <Text style={{ color: colors.info, fontSize: 12, fontWeight: "800" }}>{translateCopy("Ortak onayı bekleniyor", language)}</Text>
+                ) : (
+                  <PrimaryButton tone="soft" onPress={() => confirmPaidSale(sale.id)}>{sale.status === "disputed" ? "Yeniden Ödedim" : "Ödendi Bildir"}</PrimaryButton>
+                )}
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
+
       {panelTab === "ozet" && (myLeads.length > 0 || mySales.length > 0 || myApplications.length > 0 || activePartnerCount > 0) ? (
         <Card>
           <SectionTitle title="Satış hattı" action={`${totalConversionRate}%`} />
@@ -730,7 +768,7 @@ function SellerScreenInner() {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginLeft: "auto" }}>
                     <BulkActionBtn icon="play" label={translateCopy("Aktifleştir", language)} onPress={() => bulkStatus(selectedVisible, "active")} />
                     <BulkActionBtn icon="pause" label={translateCopy("Pasife Al", language)} onPress={() => bulkStatus(selectedVisible, "paused")} />
-                    <BulkActionBtn icon="trash-can-outline" tone="danger" label={translateCopy("Kaldır", language)} onPress={() => confirmBulkRemove(selectedVisible)} />
+                    
                     <BulkActionBtn icon="close" label={translateCopy("Vazgeç", language)} onPress={clearSelection} />
                   </View>
                 ) : null}
@@ -867,7 +905,7 @@ function SellerScreenInner() {
                   <Text selectable numberOfLines={2} style={{ color: colors.ink, flex: 1, fontSize: 16, fontWeight: "900", lineHeight: 20 }}>
                     {displayListingTitle(listing.title)}
                   </Text>
-                  <StatusPill label={listing.status === "active" ? (listing.stockCount <= 0 ? "Tükendi" : "Aktif") : listing.status === "pending_review" ? "İncelemede" : listing.status === "paused" ? "Pasif" : listing.status === "sold" ? "Satıldı" : listing.status === "draft" ? "Taslak" : listing.status} tone={listing.status === "active" ? (listing.stockCount <= 0 ? "danger" : "success") : listing.status === "pending_review" ? "info" : listing.status === "paused" || listing.status === "sold" ? "neutral" : "warning"} />
+                  <StatusPill label={listing.status === "active" ? (listing.stockCount <= 0 ? "Tükendi" : "Aktif") : listing.status === "pending_review" ? "İncelemede" : listing.status === "paused" ? "Pasif" : listing.status === "sold" ? "Satıldı" : listing.status === "draft" ? "Taslak" : listingStatusLabels[listing.status] ?? listing.status} tone={listing.status === "active" ? (listing.stockCount <= 0 ? "danger" : "success") : listing.status === "pending_review" ? "info" : listing.status === "paused" || listing.status === "sold" ? "neutral" : "warning"} />
                 </View>
                 {/* YAYIN YERİ: tam kategori yolu (yalnız yaprak adı "Bosch" gibi tek başına anlamsızdı) + alıcıya
                     görünürlük durumu — uygulamadaki İlanlarım kartıyla aynı bilgi. */}
@@ -1025,7 +1063,7 @@ function SellerScreenInner() {
                         </View>
                       ) : null}
                       <View style={{ flex: 1 }}>
-                        <PrimaryButton tone="secondary" onPress={() => openConversation(listing.id, partnership?.partnerId, `${lead.buyerName} talebi hakkında konuşalım. Kaynak: ${sourceLabels[lead.source]}, durum: ${lead.status}.`)}>Mesaj</PrimaryButton>
+                        <PrimaryButton tone="secondary" onPress={() => openConversation(listing.id, partnership?.partnerId, `${lead.buyerName} talebi hakkında konuşalım (kaynak: ${sourceLabels[lead.source]}).`)}>Mesaj</PrimaryButton>
                       </View>
                     </View>
                     {(() => {
@@ -1092,14 +1130,14 @@ function SellerScreenInner() {
                         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                           <Pressable
                             onPress={() => canSell ? setSaleTarget({ partnershipId: p.id, listingId: listing.id, partnerName, price: listing.price, currency: listing.currency, commissionType: listing.commissionType, commissionValue: listing.commissionValue }) : undefined}
-                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: canSell ? colors.primary : colors.line, borderRadius: 8, flexDirection: "row", flexGrow: 1, gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: canSell ? colors.primary : colors.line, borderRadius: 8, flexDirection: "row", flexGrow: 1, gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                           >
                             <MaterialCommunityIcons name="cash-plus" size={15} color="#FFFFFF" />
                             <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "900" }}>{translateCopy(canSell ? categoryConversion(listing.category).sellerVerb : (listing.stockCount <= 0 ? "Stok yok" : "İlan pasif"), language)}</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => setCommissionTarget({ partnershipId: p.id, partnerName, currency: listing.currency, defaultLabel: commissionValueLabel(p.agreedCommissionType ?? listing.commissionType, p.agreedCommissionValue ?? listing.commissionValue, listing.currency), currentType: p.commissionOverrideType, currentValue: p.commissionOverrideValue, floorType: p.agreedCommissionType, floorValue: p.agreedCommissionValue })}
-                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                           >
                             <MaterialCommunityIcons name="cash-edit" size={15} color={colors.primaryDark} />
                             <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy("Komisyon", language)}</Text>
@@ -1107,7 +1145,7 @@ function SellerScreenInner() {
                           {pPayable > 0 ? (
                             <Pressable
                               onPress={() => Alert.alert(translateCopy("Toplu ödeme kaydet", language), `${partnerName} — ${moneyIn(pPayable, listing.currency)} ${translateCopy("tutarındaki borçlu komisyonları ödediğini kaydet? Ortak onayınca kapanır. OrtakSat para tutmaz; ödeme aranızda yapılır.", language)}`, [{ text: t("cancel"), style: "cancel" }, { text: translateCopy("Ödedim, kaydet", language), onPress: () => recordBatchPayout(p.partnerId, listing.id) }])}
-                              style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.successSoft, borderColor: colors.success, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                              style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.successSoft, borderColor: colors.success, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                             >
                               <MaterialCommunityIcons name="cash-check" size={15} color={colors.success} />
                               <Text style={{ color: colors.success, fontSize: 12, fontWeight: "900" }}>{translateCopy("Ödeme kaydet", language)}</Text>
@@ -1115,14 +1153,14 @@ function SellerScreenInner() {
                           ) : null}
                           <Pressable
                             onPress={() => openConversation(listing.id, p.partnerId, `${displayListingTitle(listing.title)} ortaklığın hakkında konuşalım.`)}
-                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                           >
                             <MaterialCommunityIcons name="message-text-outline" size={15} color={colors.primaryDark} />
                             <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy("Mesaj", language)}</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => confirmEndPartnership(p.id, partnerName)}
-                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                           >
                             <MaterialCommunityIcons name="account-off-outline" size={15} color={colors.muted} />
                             <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "900" }}>{translateCopy("Sonlandır", language)}</Text>
@@ -1131,7 +1169,7 @@ function SellerScreenInner() {
                             accessibilityRole="button"
                             accessibilityState={{ expanded: agreementOpen }}
                             onPress={() => setAgreementOpenId(agreementOpen ? null : p.id)}
-                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                            style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                           >
                             <MaterialCommunityIcons name="file-sign" size={15} color={colors.primaryDark} />
                             <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy(agreementOpen ? "Anlaşmayı gizle" : "Anlaşma", language)}</Text>
@@ -1168,7 +1206,7 @@ function SellerScreenInner() {
                         <Pressable
                           accessibilityRole="button"
                           onPress={() => confirmUnblockPartnership(p.id, partnerName)}
-                          style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
+                          style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, justifyContent: "center", minHeight: 40, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
                         >
                           <MaterialCommunityIcons name="lock-open-variant-outline" size={15} color={colors.primaryDark} />
                           <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy("Engeli kaldır", language)}</Text>
@@ -1252,7 +1290,7 @@ function SellerScreenInner() {
                       <Text style={{ color: colors.info, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Ortak onayı bekleniyor", language)}</Text>
                     </View>
                     {/* Ortak hiç onaylamazsa satıcı sonsuza dek takılmasın — anlaşmazlık açabilsin. */}
-                    <Pressable onPress={() => updateSaleStatus(sale.id, "disputed", translateCopy("Ödeme yaptım ancak ortak onaylamadı.", language))} style={{ alignItems: "center", paddingVertical: 4 }}>
+                    <Pressable accessibilityRole="button" onPress={() => setDisputeSaleId(sale.id)} hitSlop={6} style={{ alignItems: "center", justifyContent: "center", minHeight: 40, paddingVertical: 8 }}>
                       <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" }}>{translateCopy("Ortak onaylamıyor mu? Anlaşmazlık aç", language)}</Text>
                     </Pressable>
                   </View>
@@ -1277,6 +1315,11 @@ function SellerScreenInner() {
       </>
       ) : null}
       </WebContainer>
+      <DisputeModal
+        visible={disputeSaleId !== null}
+        onClose={() => setDisputeSaleId(null)}
+        onSubmit={(reason) => { if (disputeSaleId) updateSaleStatus(disputeSaleId, "disputed", reason); setDisputeSaleId(null); showToast(translateCopy("Anlaşmazlık açıldı; ortak ve yönetim bilgilendirildi.", language)); }}
+      />
       <ReasonModal
         visible={rejectTargetId !== null}
         title="Başvuruyu reddet"

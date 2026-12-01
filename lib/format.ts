@@ -316,3 +316,23 @@ export function listingNo(id: string | undefined | null): string {
   const nine = h % 1_000_000_000; // 0..999_999_999
   return "2" + String(nine).padStart(9, "0"); // hep 10 hane, "2" ile başlar
 }
+
+/**
+ * Para birimine göre gruplanmış toplam: "₺12.500 + $300". Farklı para birimindeki tutarlar tek ₺
+ * toplamına karıştırılıyordu (USD/EUR ilanı olan satıcıda yanlış ciro/komisyon). Tek para birimi
+ * varsa yalnız o gösterilir; hiç kayıt yoksa ₺0.
+ */
+export function moneyGrouped(entries: Array<{ value: number; currency?: string | null }>): string {
+  const totals = new Map<string, number>();
+  for (const entry of entries) {
+    const code = entry.currency || "TRY";
+    totals.set(code, (totals.get(code) ?? 0) + (Number.isFinite(entry.value) ? entry.value : 0));
+  }
+  if (totals.size === 0) return moneyIn(0, "TRY");
+  const order = ["TRY", "USD", "EUR"];
+  const rank = (code: string) => (order.includes(code) ? order.indexOf(code) : 99);
+  return [...totals.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]))
+    .map(([code, value]) => moneyIn(value, code))
+    .join(" + ");
+}

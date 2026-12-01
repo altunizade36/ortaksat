@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@/components/icons";
 import { ListingFunnelPanel } from "@/components/listing-funnel-panel";
-import { Link, useRouter } from "expo-router";
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 
@@ -21,16 +21,18 @@ import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { downloadCsv } from "@/lib/csv-export";
 import { getDistrict, getProvince } from "@/lib/locations";
 import { computeListingRisk } from "@/lib/risk";
-import { fetchAdminAudit, type AuditEntry, type DbBlogPost, type DbContentPage, type DbSeoSetting, type ExtraCategory } from "@/lib/supabase-data";
+import { fetchAdminAudit, fetchAdminReportsPage, type AuditEntry, type DbBlogPost, type DbContentPage, type DbSeoSetting, type ExtraCategory } from "@/lib/supabase-data";
 import { purgeDeletedAccountFiles } from "@/lib/account-purge";
 import { adminBroadcastLive, adminResolveAccountDeletionLive, fetchAdminAccountDeletionsLive, type AdminAccountDeletion, adminClosePartnerRequest, adminDeleteQuestion, adminModerateReview, adminSetPartnershipStatus, fetchAdminMessageStats, fetchAdminMessages, fetchAdminOverview, fetchAdminPartnerships, fetchAdminSiteRecords, type AdminMessageRow, type AdminOverview, type AdminPartnershipRow, type AdminSiteRecords, adminSetListingLimit } from "@/lib/live-service";
 import { showToast } from "@/lib/toast";
 import type { SaleStatus, SuggestionStatus, UserRole } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
+import { EvidenceGallery } from "@/components/mobile/evidence";
+import { AdminSupportPanel } from "@/components/admin/support-panel";
 
 type Section =
   | "dashboard" | "users" | "listings" | "partnerships" | "complaints" | "categories" | "locations"
-  | "messages" | "commissions" | "records" | "stats" | "notifications" | "content" | "blog" | "seo" | "settings" | "reports";
+  | "messages" | "commissions" | "records" | "stats" | "notifications" | "content" | "blog" | "seo" | "settings" | "reports" | "support";
 
 type NavItem = { key: Section; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string };
 const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
@@ -48,6 +50,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   ] },
   { title: "Güven & İletişim", items: [
     { key: "complaints", icon: "flag-outline", label: "Şikayetler" },
+    { key: "support", icon: "lifebuoy", label: "Destek Talepleri" },
     { key: "messages", icon: "message-text-outline", label: "Mesajlar" },
     { key: "notifications", icon: "bell-outline", label: "Bildirimler" }
   ] },
@@ -69,6 +72,7 @@ const SECTION_META: Record<Section, { title: string; description: string }> = {
   listings: { title: "İlan Moderasyonu", description: "Yayın, inceleme, risk ve öne çıkarma işlemleri" },
   partnerships: { title: "Ortaklık Talepleri", description: "Başvuru ve ortaklık durumlarının platform görünümü" },
   complaints: { title: "Şikayet Merkezi", description: "Açık kayıtlar, inceleme süreci ve karar geçmişi" },
+  support: { title: "Destek Talepleri", description: "Kullanıcı talepleri, yanıtlar ve durum takibi" },
   categories: { title: "Kategori Yönetimi", description: "Kategori ağacı ve kullanıcı önerileri" },
   locations: { title: "Konum Önerileri", description: "İl, ilçe ve mahalle önerilerinin kontrolü" },
   messages: { title: "Mesaj Güvenliği", description: "Platform mesaj hacmi ve riskli konuşma sinyalleri" },
@@ -167,7 +171,7 @@ function AdminScreenInner() {
   const {
     listings, users, sales, partnerships, messages, notifications,
     categorySuggestions, locationSuggestions, setCategorySuggestionStatus, setLocationSuggestionStatus,
-    updateListingStatus, setListingFeatured, deleteListing, findUser, signOut, currentUser, reports, updateReportStatus,
+    updateListingStatus, setListingFeatured, deleteListing, findUser, signOut, currentUser, reports, updateReportStatus, mergeReports,
     updateSaleStatus,
     platformSettings, updatePlatformSetting, setAnnouncement, setUserRole, setUserStatus,
     setUserVerification, adminNotifyUser,
@@ -195,6 +199,9 @@ function AdminScreenInner() {
   const [commFilter, setCommFilter] = useState<"all" | "pending" | "approved" | "seller_paid" | "paid" | "cancelled" | "disputed">("all");
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
   const [reportFilter, setReportFilter] = useState<"open" | "all" | "resolved" | "rejected">("open");
+  // Şikâyet kuyruğu SUNUCUDAN sayfalı (hesap özeti yalnız son 300 kaydı getirir → eski açık şikâyetler düşüyordu).
+  const [reportServer, setReportServer] = useState<{ loaded: number; total: number; loading: boolean; failed: boolean }>({ loaded: 0, total: 0, loading: false, failed: false });
+  const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
   const [reportQuery, setReportQuery] = useState("");
   const [partFilter, setPartFilter] = useState<"all" | "pending" | "active" | "rejected" | "cancelled">("all");
   const [partQuery, setPartQuery] = useState("");
@@ -291,7 +298,21 @@ function AdminScreenInner() {
     }
     return setCategorySuggestionStatus(id, "approved");
   }
-  const [section, setSection] = useState<Section>("dashboard");
+  // Bildirimden derin bağlantı (?section=complaints / support): ilgili bölüm doğrudan açılır.
+  const sectionParam = useLocalSearchParams<{ section?: string }>().section;
+  const [section, setSection] = useState<Section>(() => (typeof sectionParam === "string" && sectionParam in SECTION_META ? (sectionParam as Section) : "dashboard"));
+  const loadReportPage = async (offset: number) => {
+    setReportServer((st) => ({ ...st, loading: true, failed: false }));
+    const res = await fetchAdminReportsPage(reportFilter, offset);
+    if (!res) { setReportServer((st) => ({ ...st, loading: false, failed: true })); return; }
+    mergeReports(res.rows);
+    setReportServer({ loaded: offset + res.rows.length, total: res.total, loading: false, failed: false });
+  };
+  useEffect(() => {
+    if (section !== "complaints") return;
+    void loadReportPage(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnız bölüm/filtre değişince ilk sayfa
+  }, [section, reportFilter]);
 
   // ÜYELER — sunucudan canlı üye özeti (üyelik tarihi, son görülme, giriş yöntemi, üye sırası). Yalnız Kullanıcılar
   // bölümü açıkken çekilir ve 30 sn'de bir yenilenir. Kullanıcı satırları (rol/durum işlemleri) mağazadaki `users`
@@ -1012,6 +1033,11 @@ function AdminScreenInner() {
                   </View>
                   <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800" }}>Sebep: {r.reason}</Text>
                   {r.details ? <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>{r.details}</Text> : null}
+                  {r.attachments?.length ? <EvidenceGallery paths={r.attachments} /> : null}
+                  {!isOpenReport(r) && r.resolutionNote ? <Text style={{ color: colors.ink, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>Sonuç notu: {r.resolutionNote}</Text> : null}
+                  {isOpenReport(r) && !r.reason.startsWith("DOĞRULAMA") ? (
+                    <TextInput value={reportNotes[r.id] ?? ""} onChangeText={(v) => setReportNotes((m) => ({ ...m, [r.id]: v }))} maxLength={1000} multiline placeholder="Sonuç notu (isteğe bağlı) — şikâyet eden kişiye bildirimle gider" accessibilityLabel="Şikâyet sonuç notu" style={{ ...ADMIN_INPUT, minHeight: 44 }} />
+                  ) : null}
                   <Text style={{ color: colors.subtle, fontSize: 11, fontWeight: "600" }}>
                     Şikayet eden: {findUser(r.reporterId)?.name ?? r.reporterId.slice(0, 8)} · {r.createdAt}
                     {reportedUser && r.listingId ? ` · Satıcı: ${findUser(target?.ownerId ?? "")?.name ?? "—"}` : ""}
@@ -1042,8 +1068,8 @@ function AdminScreenInner() {
                     ) : null}
                     {isOpenReport(r) ? (
                       <>
-                        <ActionButton tone="primary" icon="check" label="Çözüldü" busy={busy[rk]} onPress={() => void run(rk, () => updateReportStatus(r.id, "resolved"), "Şikayet çözüldü olarak işaretlendi", "Şikayet güncellenemedi. Tekrar dene.")} />
-                        <ActionButton tone="neutral" icon="close" label="Reddet" busy={busy[rk]} onPress={() => confirmAction("Bu şikayet reddedilsin mi? (işlem yapılmadan kapatılır)", () => void run(rk, () => updateReportStatus(r.id, "rejected"), "Şikayet reddedildi", "Şikayet güncellenemedi. Tekrar dene."), "Reddet")} />
+                        <ActionButton tone="primary" icon="check" label="Çözüldü" busy={busy[rk]} onPress={() => void run(rk, () => updateReportStatus(r.id, "resolved", reportNotes[r.id]), "Şikayet çözüldü olarak işaretlendi", "Şikayet güncellenemedi. Tekrar dene.")} />
+                        <ActionButton tone="neutral" icon="close" label="Reddet" busy={busy[rk]} onPress={() => confirmAction("Bu şikayet reddedilsin mi? (işlem yapılmadan kapatılır)", () => void run(rk, () => updateReportStatus(r.id, "rejected", reportNotes[r.id]), "Şikayet reddedildi", "Şikayet güncellenemedi. Tekrar dene."), "Reddet")} />
                       </>
                     ) : null}
                   </View>
@@ -1051,6 +1077,16 @@ function AdminScreenInner() {
               );
             })}
             <Pager {...reportsPg} />
+            {reportServer.failed ? <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 12.5, fontWeight: "700" }}>Şikâyetler sunucudan alınamadı; yalnız yerel kayıtlar gösteriliyor.</Text> : null}
+            {reportServer.loaded < reportServer.total || reportServer.failed ? (
+              <View style={{ alignSelf: "flex-start" }}><ActionButton tone="soft" icon="refresh" label={reportServer.failed ? "Tekrar dene" : `Daha eski şikâyetleri getir (${reportServer.loaded}/${reportServer.total})`} busy={reportServer.loading} onPress={() => void loadReportPage(reportServer.failed ? 0 : reportServer.loaded)} /></View>
+            ) : null}
+          </Panel>
+        ) : null}
+
+        {section === "support" ? (
+          <Panel title="Destek Talepleri" sub="Yanıt ve durum değişikliği kullanıcıya bildirim olarak gider">
+            <AdminSupportPanel />
           </Panel>
         ) : null}
 

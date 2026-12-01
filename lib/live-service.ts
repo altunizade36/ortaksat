@@ -2049,7 +2049,7 @@ export async function offerBuyerActionLive(offerId: string, action: "withdrawn" 
   return data === true;
 }
 
-export async function updateReportStatusLive(report: Report, status: ModerationStatus, resolverId: string) {
+export async function updateReportStatusLive(report: Pick<Report, "id">, status: ModerationStatus, resolverId: string, resolutionNote?: string) {
   if (!supabase || !uuidPattern.test(resolverId)) return false;
 
   const { error } = await supabase
@@ -2057,7 +2057,9 @@ export async function updateReportStatusLive(report: Report, status: ModerationS
     .update({
       status,
       resolved_by: status === "resolved" || status === "rejected" ? resolverId : null,
-      resolved_at: status === "resolved" || status === "rejected" ? new Date().toISOString() : null
+      resolved_at: status === "resolved" || status === "rejected" ? new Date().toISOString() : null,
+      // Sonuç notu AYNI güncellemede yazılır: bildirim tetikleyicisi (notify_report_outcome) notu bu satırdan okur.
+      ...(resolutionNote !== undefined ? { resolution_note: resolutionNote.trim().slice(0, 1000) || null } : {})
     })
     .eq("id", report.id);
 

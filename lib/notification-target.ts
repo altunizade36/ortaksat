@@ -12,6 +12,9 @@ export function notificationTarget(n: Pick<Notification, "type" | "metadata">, c
     const conversation = meta?.conversationId ? conversations.find(c => c.id === meta.conversationId) : meta?.listingId ? conversations.filter(c => c.listingId === meta.listingId).sort((a,b) => b.lastMessageAt.localeCompare(a.lastMessageAt))[0] : undefined;
     return conversation ? { href: `/chat/${encode(conversation.id)}`, label: "Sohbeti Aç" } : { href: "/messages", label: "Mesajları Aç" };
   }
+  // Destek yanıtı / durum değişimi → talep ekranı; şikâyet sonucu → Şikâyetlerim.
+  if (meta?.ticketId) return { href: "/support", label: "Destek Taleplerimi Aç" };
+  if (meta?.reportId) return meta.kind === "report" ? { href: "/admin?section=complaints", label: "Şikâyetleri İncele" } : { href: "/reports", label: "Şikâyetlerimi Aç" };
   if (n.type === "offer") return { href: "/offers", label: "Teklifleri Aç" };
   if (meta?.partnershipId) {
     const partnership = context.partnerships.find(p => p.id === meta.partnershipId);

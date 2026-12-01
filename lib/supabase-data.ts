@@ -126,8 +126,8 @@ export function parseNotifMeta(raw: unknown): NotificationMeta | undefined {
   const m = raw as Record<string, unknown>;
   const pick = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   // DB trigger'ları snake_case yazar (ortak-aranıyor: request_id), istemci camelCase → ikisini de oku.
-  const meta: NotificationMeta = { listingId: pick(m.listingId), leadId: pick(m.leadId), partnershipId: pick(m.partnershipId), conversationId: pick(m.conversationId), requestId: pick(m.requestId ?? m.request_id) };
-  return meta.listingId || meta.leadId || meta.partnershipId || meta.conversationId || meta.requestId ? meta : undefined;
+  const meta: NotificationMeta = { listingId: pick(m.listingId), leadId: pick(m.leadId), partnershipId: pick(m.partnershipId), conversationId: pick(m.conversationId), requestId: pick(m.requestId ?? m.request_id), ticketId: pick(m.ticketId), reportId: pick(m.reportId), kind: pick(m.kind) };
+  return meta.listingId || meta.leadId || meta.partnershipId || meta.conversationId || meta.requestId || meta.ticketId || meta.reportId ? meta : undefined;
 }
 
 function toNumber(value: number | string | null | undefined, fallback = 0) {
@@ -879,7 +879,9 @@ export async function loadAccountSnapshot(userId: string): Promise<AccountSnapsh
       status: row.status,
       resolvedBy: row.resolved_by ?? undefined,
       resolvedAt: row.resolved_at?.slice(0, 10),
-      createdAt: row.created_at.slice(0, 10)
+      createdAt: row.created_at.slice(0, 10),
+      attachments: Array.isArray(row.attachments) ? (row.attachments as string[]) : undefined,
+      resolutionNote: row.resolution_note ?? undefined
     }))
   };
 }
@@ -1074,3 +1076,77 @@ export async function respondToPartnerApplication(applicationId: string, action:
   return String(data ?? "error");
 }
 
+
+// ── Sayfalı geçmiş (hesap özeti yalnız son 1000 mesaj / 200 bildirim getirir) ─────────────────────
+// Yoğun kullanıcıda eski sohbetin geçmişi ve eski bildirimler hiç yüklenmiyordu ("Henüz mesaj yok").
+type PagedMessageRow = { id: string; conversation_id: string | null; listing_id: string; sender_id: string; receiver_id: string; body: string; created_at: string; read: boolean; attachment_url?: string | null; attachment_type?: "image" | "file" | null; attachment_name?: string | null };
+
+/** Bir sohbetin `before` damgasından ESKİ mesajlarını (en yeniden geriye) getirir. null = ağ/RLS hatası. */
+export async function fetchConversationMessages(conversationId: string, before?: string, limit = 50): Promise<{ messages: Message[]; hasMore: boolean } | null> {
+  if (!supabase || !conversationId) return null;
+  let q = supabase.from("messages").select("*").eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(limit + 1);
+  if (before) q = q.lt("created_at", before);
+  const { data, error } = await q;
+  if (error) return null;
+  const rows = (data ?? []) as PagedMessageRow[];
+  const page = rows.slice(0, limit).map((row): Message => ({
+    id: row.id,
+    conversationId: row.conversation_id ?? `${row.listing_id}-${row.sender_id}-${row.receiver_id}`,
+    listingId: row.listing_id,
+    senderId: row.sender_id,
+    receiverId: row.receiver_id,
+    body: row.body,
+    createdAt: msgStamp(row.created_at),
+    read: row.read,
+    attachmentUrl: row.attachment_url ?? undefined,
+    attachmentType: row.attachment_type ?? undefined,
+    attachmentName: row.attachment_name ?? undefined,
+  }));
+  return { messages: page, hasMore: rows.length > limit };
+}
+
+/** `before` damgasından ESKİ bildirimler. null = hata. */
+export async function fetchOlderNotifications(userId: string, before: string, limit = 100): Promise<{ notifications: Notification[]; hasMore: boolean } | null> {
+  if (!supabase || !userId || !before) return null;
+  const { data, error } = await supabase.from("notifications").select("*").eq("user_id", userId).lt("created_at", before).order("created_at", { ascending: false }).limit(limit + 1);
+  if (error) return null;
+  type Row = { id: string; user_id: string; type: Notification["type"]; title: string; body: string; read: boolean; created_at: string; metadata?: unknown };
+  const rows = (data ?? []) as Row[];
+  return {
+    notifications: rows.slice(0, limit).map((row) => ({ id: row.id, userId: row.user_id, type: row.type, title: row.title, body: row.body, read: row.read, createdAt: row.created_at, metadata: parseNotifMeta(row.metadata) })),
+    hasMore: rows.length > limit,
+  };
+}
+
+/** Sunucudaki GERÇEK bildirim sayıları (yüklenen 200'le sınırlı değil). null = hata. */
+export async function fetchNotificationCounts(userId: string): Promise<{ total: number; unread: number } | null> {
+  if (!supabase || !userId) return null;
+  const [all, unread] = await Promise.all([
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("read", false),
+  ]);
+  if (all.error || unread.error) return null;
+  return { total: all.count ?? 0, unread: unread.count ?? 0 };
+}
+
+
+/**
+ * Yönetim şikâyet kuyruğu SUNUCUDAN, durum filtreli ve sayfalı. Hesap özeti yalnız son 300 kaydı
+ * getiriyordu → eski açık şikâyetler kuyruktan düşüp işlem yapılamıyordu. RLS: is_admin() okur.
+ */
+export async function fetchAdminReportsPage(status: "open" | "resolved" | "rejected" | "all", offset: number, limit = 50): Promise<{ rows: Report[]; total: number } | null> {
+  if (!supabase) return null;
+  let q = supabase.from("reports").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+  if (status === "open") q = q.in("status", ["open", "reviewing"]);
+  else if (status !== "all") q = q.eq("status", status);
+  const { data, error, count } = await q;
+  if (error) return null;
+  type Row = { id: string; reporter_id: string; listing_id: string | null; reported_user_id: string | null; reason: string; details: string; status: Report["status"]; resolved_by: string | null; resolved_at: string | null; created_at: string; attachments: string[] | null; resolution_note: string | null };
+  const rows = ((data ?? []) as Row[]).map((row) => ({
+    id: row.id, reporterId: row.reporter_id, listingId: row.listing_id ?? undefined, reportedUserId: row.reported_user_id ?? undefined,
+    reason: row.reason, details: row.details, status: row.status, resolvedBy: row.resolved_by ?? undefined,
+    resolvedAt: row.resolved_at?.slice(0, 10), createdAt: row.created_at.slice(0, 10),
+    attachments: Array.isArray(row.attachments) ? row.attachments : undefined, resolutionNote: row.resolution_note ?? undefined,
+  }));
+  return { rows, total: count ?? rows.length };
+}

@@ -38825,6 +38825,28 @@
     "Yükleme Rampası (Dock Leveler)",
     "Endüstriyel Seksiyonel Kapı"
    ]
+  },
+  {
+   "path": [
+    "Emlak",
+    "Arsa / Arazi",
+    "Satılık",
+    "Çiftlik & Doğa Arazisi"
+   ],
+   "add": [
+    "GES (Güneş Enerjisi) Arazisi",
+    "RES (Rüzgâr Enerjisi) Arazisi"
+   ]
+  },
+  {
+   "path": [
+    "Emlak",
+    "Arsa / Arazi",
+    "Kiralık"
+   ],
+   "add": [
+    "GES (Güneş Enerjisi) Arazisi"
+   ]
   }
  ]
 }

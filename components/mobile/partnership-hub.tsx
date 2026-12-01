@@ -28,7 +28,8 @@ import { fetchMobileCatalogue } from "@/lib/mobile-catalogue-service";
 import { fetchListingsByIds } from "@/lib/supabase-data";
 import { emptyMobileFilters } from "@/lib/mobile-filters";
 import { categoryByPrefix, categoryTrail } from "@/lib/mobile-catalog";
-import { adDisclosureLine, commissionValueLabel, moneyIn, partnershipProposal } from "@/lib/format";
+import { adDisclosureLine, commissionValueLabel, moneyGrouped, moneyIn, partnershipProposal } from "@/lib/format";
+import { isOpenSale } from "@/lib/commission-buckets";
 import { partnershipStatusLabels, saleStatusLabels } from "@/lib/status-labels";
 import { showToast } from "@/lib/toast";
 import { shareOrCopy } from "@/lib/share";
@@ -507,9 +508,13 @@ export function MobilePartnershipHub() {
   const sideEvery = asOwner ? incoming : my; // başvurular dahil bu taraftaki TÜM kayıtlar
   const sideIds = new Set(sideEvery.map((p) => p.id));
   const sideSales = store.sales.filter((sale) => sideIds.has(sale.partnershipId) && sale.status !== "cancelled");
-  const commissionSum = sideSales
-    .filter((sale) => (asOwner ? sale.status === "approved" || sale.status === "seller_paid" : sale.status === "paid"))
-    .reduce((sum, sale) => sum + (sale.commissionAmount || 0), 0);
+  // Tek tanım (lib/commission-buckets.ts): satıcı tarafı "Bekleyen" = açık komisyon (Satıcı paneli
+  // "Açık komisyon" ve Kazançlarım "Ödenecek" ile AYNI küme); ortak tarafı = ödenen. Para birimine göre gruplanır.
+  const commissionLabel = moneyGrouped(
+    sideSales
+      .filter((sale) => (asOwner ? isOpenSale(sale) : sale.status === "paid"))
+      .map((sale) => ({ value: sale.commissionAmount || 0, currency: store.findListing(sale.listingId)?.currency })),
+  );
   const history = {
     total: sideEvery.length,
     accepted: sideEvery.filter((p) => !isRequest(p)).length,
@@ -1331,7 +1336,7 @@ export function MobilePartnershipHub() {
                 [String(history.ongoing), asOwner ? "Aktif ortak" : "Aktif ortaklık"],
                 [String(asOwner ? pendingIncoming : pendingSent), "Bekleyen başvuru"],
                 [String(sideSales.length), asOwner ? "Ortak satışı" : "Satışım"],
-                [moneyIn(commissionSum, "TRY"), asOwner ? "Bekleyen komisyon" : "Ödenen komisyon"],
+                [commissionLabel, asOwner ? "Bekleyen komisyon" : "Ödenen komisyon"],
               ] as [string, string][]
             ).map(([value, label], index) => (
               <View

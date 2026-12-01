@@ -356,7 +356,7 @@ type AppStore = {
   authAttempt: (action: () => Promise<boolean>) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
   signOutAllDevices: () => Promise<boolean>;
-  updateProfile: (input: Pick<User, "name" | "phone" | "avatar" | "bio"> & { expertiseCategories?: string[]; city?: string;username?:string;districtId?:number|null;website?:string;instagram?:string; cover?: string | null }) => Promise<boolean>;
+  updateProfile: (input: Pick<User, "name" | "phone" | "avatar" | "bio"> & { expertiseCategories?: string[]; city?: string;username?:string;districtId?:number|null;website?:string;instagram?:string; cover?: string | null; /** Profil fotoğrafını kaldır (avatar_url = null → baş harf). */ removeAvatar?: boolean }) => Promise<boolean>;
   /** Yalnız DEĞİŞEN anahtarlar sunucuda birleştirilir (diğer tercihlere dokunulmaz); `null` değer anahtarı siler. */
   savePreferences: (preferences: Record<string, boolean | string | number | null>) => Promise<boolean>;
   setEmailNotifications: (enabled: boolean) => Promise<boolean>;
@@ -365,7 +365,9 @@ type AppStore = {
   // Self-service doğrulama talebi: kullanıcı kendi hesabı için doğrulama ister →
   // admin moderasyon kuyruğunda "DOĞRULAMA TALEBİ" olarak görünür, admin onaylar.
   requestVerification: (note?: string) => Promise<boolean>;
-  updateReportStatus: (reportId: string, status: Report["status"]) => Promise<boolean>;
+  updateReportStatus: (reportId: string, status: Report["status"], resolutionNote?: string) => Promise<boolean>;
+  /** Sunucudan sayfalı çekilen şikâyetleri yerel listeye ekler/günceller (yönetim kuyruğu). */
+  mergeReports: (rows: Report[]) => void;
   recordLegalConsent: (documentType: "privacy" | "terms" | "kvkk" | "seller_rules") => Promise<boolean>;
   createSupportTicket: (subject: string, message: string, options?: {id?:string;category?:string;attachments?:string[]}) => Promise<boolean>;
   requestAccountDeletion: (reason: string) => Promise<boolean>;
@@ -397,6 +399,9 @@ type AppStore = {
   setFavoriteCollection: (listingId: string, collection: string | null) => void;
   followedSellerIds: string[];
   isFollowing: (sellerId: string) => boolean;
+  /** Sayfalı geçmiş: sunucudan getirilen ESKİ mesajları/bildirimleri belleğe ekler (id ile tekilleştirir). */
+  mergeOlderMessages: (items: Message[]) => void;
+  mergeOlderNotifications: (items: Notification[]) => void;
   toggleFollow: (sellerId: string) => void;
   offers: Offer[];
   createOffer: (listingId: string, sellerId: string, amount: number, note?: string) => Promise<{ ok: boolean; error?: string }>;
@@ -1949,7 +1954,8 @@ export function StoreProvider({ children }: PropsWithChildren) {
           ...currentUser,
           name: input.name.trim() || currentUser.name,
           phone: nextPhone,
-          avatar: input.avatar.trim() || currentUser.avatar,
+          // Boş avatar eskiden ESKİ fotoğrafa düşüyordu → kaldırmak imkânsızdı; removeAvatar açıkça temizler.
+          avatar: input.removeAvatar ? "" : input.avatar.trim() || currentUser.avatar,
           bio: input.bio.trim(),
           verifiedPhone: phoneChanged ? false : currentUser.verifiedPhone,
           expertiseCategories: input.expertiseCategories ?? currentUser.expertiseCategories ?? [],
@@ -2031,11 +2037,14 @@ export function StoreProvider({ children }: PropsWithChildren) {
         }
         return Boolean(reportId);
       },
-      async updateReportStatus(reportId, status) {
-        const report = reports.find((item) => item.id === reportId);
-        if (!report) return false;
+      mergeReports(rows) {
+        if (!rows.length) return;
+        setReports((items) => { const byId = new Map(items.map((r) => [r.id, r])); for (const r of rows) byId.set(r.id, { ...byId.get(r.id), ...r }); return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); });
+      },
+      async updateReportStatus(reportId, status, resolutionNote) {
+        // Kimlikle çalışır: sunucu sayfasından gelen (yerel listede olmayan) kayıt da güncellenebilir.
         if (!liveUser || !["admin", "moderator", "super_admin"].includes(currentUser.role ?? "")) return false;
-        const ok = await updateReportStatusLive(report, status, currentUser.id);
+        const ok = await updateReportStatusLive({ id: reportId }, status, currentUser.id, resolutionNote);
         if (ok) {
           setReports((items) =>
             items.map((item) =>
@@ -2044,7 +2053,8 @@ export function StoreProvider({ children }: PropsWithChildren) {
                     ...item,
                     status,
                     resolvedBy: status === "resolved" || status === "rejected" ? currentUser.id : item.resolvedBy,
-                    resolvedAt: status === "resolved" || status === "rejected" ? today() : item.resolvedAt
+                    resolvedAt: status === "resolved" || status === "rejected" ? today() : item.resolvedAt,
+                    resolutionNote: resolutionNote !== undefined ? (resolutionNote.trim() || undefined) : item.resolutionNote
                   }
                 : item
             )
@@ -2773,6 +2783,14 @@ export function StoreProvider({ children }: PropsWithChildren) {
         }
       },
       followedSellerIds,
+      mergeOlderMessages(items) {
+        if (!items.length) return;
+        setMessages((prev) => { const seen = new Set(prev.map((m) => m.id)); const add = items.filter((m) => !seen.has(m.id)); return add.length ? [...prev, ...add] : prev; });
+      },
+      mergeOlderNotifications(items) {
+        if (!items.length) return;
+        setNotifications((prev) => { const seen = new Set(prev.map((n) => n.id)); const add = items.filter((n) => !seen.has(n.id)); return add.length ? [...prev, ...add] : prev; });
+      },
       isFollowing(sellerId) {
         return followedSellerIds.includes(sellerId);
       },

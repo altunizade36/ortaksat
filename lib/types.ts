@@ -278,7 +278,7 @@ export type Message = {
 
 // Bildirimin ilgili olduğu kayıtlar (derin link için). DB trigger notify_on_lead
 // bunları jsonb metadata olarak yazar; istemci bildirime tıklayınca ilana götürür.
-export type NotificationMeta = { trust_transaction_id?: string; trust_agreement_id?: string; trust_event?: string; trust_action?: string; listingId?: string; leadId?: string; partnershipId?: string; conversationId?: string; requestId?: string };
+export type NotificationMeta = { trust_transaction_id?: string; trust_agreement_id?: string; trust_event?: string; trust_action?: string; listingId?: string; leadId?: string; partnershipId?: string; conversationId?: string; requestId?: string; ticketId?: string; reportId?: string; kind?: string };
 
 export type Notification = {
   id: string;
@@ -302,6 +302,10 @@ export type Report = {
   resolvedBy?: string;
   resolvedAt?: string;
   createdAt: string;
+  /** Şikâyete eklenen kanıt görselleri (depolama yolları). */
+  attachments?: string[];
+  /** Yönetimin sonuç açıklaması (şikâyet eden görür). */
+  resolutionNote?: string;
 };
 
 

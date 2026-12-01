@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 
 import { Alert } from "@/lib/alert";
+import { isCountedSale } from "@/lib/commission-buckets";
 import { showToast } from "@/lib/toast";
 import { openUrlSafe } from "@/lib/link";
 import { shareOrCopy } from "@/lib/share";
@@ -310,7 +311,7 @@ function PartnerScreenInner() {
     const pitch = listing.salesPitch?.[0] ? `\n${listing.salesPitch[0]}` : "";
     // Ortak komisyon karşılığı paylaşıyor → reklam bildirimi metnin başında (zorunlu).
     const disclosure = adDisclosureLine(findUser(listing.ownerId)?.name);
-    const r = await shareOrCopy({ title: displayListingTitle(listing.title), message: `${disclosure}\n${displayListingTitle(listing.title)} — ${money(listing.price)}${pitch}\n${url}`, url });
+    const r = await shareOrCopy({ title: displayListingTitle(listing.title), message: `${disclosure}\n${displayListingTitle(listing.title)} — ${moneyIn(listing.price, listing.currency)}${pitch}\n${url}`, url });
     if (r === "copied") showToast(translateCopy("Bağlantı kopyalandı", language));
   }
   // Eski imza korunur (çağrı yerleri); refCode YOK SAYILIR (link/takip modeli kaldırıldı).
@@ -323,7 +324,7 @@ function PartnerScreenInner() {
     const listing = listings.find((item) => item.id === listingId);
     if (!listing) return;
     const url = productUrl(listing);
-    const text = encodeURIComponent(`${adDisclosureLine(findUser(listing.ownerId)?.name)}\n${displayListingTitle(listing.title)} — ${money(listing.price)}\n${url}`);
+    const text = encodeURIComponent(`${adDisclosureLine(findUser(listing.ownerId)?.name)}\n${displayListingTitle(listing.title)} — ${moneyIn(listing.price, listing.currency)}\n${url}`);
     await openUrlSafe(`https://wa.me/?text=${text}`);
   }
 
@@ -347,6 +348,20 @@ function PartnerScreenInner() {
   }
 
   // Ortaklık kartı aksiyonları (hem mobil hem masaüstü aynı kartı kullanır).
+  // "Ödemeyi Aldım" komisyonu kesin olarak kapatır (geri alınamaz) → onay + sonuç bildirimi.
+  // Eskiden tek dokunuşta 'paid' yazılıyor, başarılı/başarısız hiçbir geri bildirim verilmiyordu.
+  function confirmReceived(saleId: string, status?: SaleStatus) {
+    const current = status ?? sales.find((x) => x.id === saleId)?.status;
+    Alert.alert(
+      translateCopy(current === "disputed" ? "Anlaşmazlık çözüldü mü?" : "Ödemeyi aldın mı?", language),
+      translateCopy("Onaylarsan komisyon “Ödendi” olarak kapanır ve bu işlem geri alınamaz.", language),
+      [
+        { text: translateCopy("Vazgeç", language), style: "cancel" },
+        { text: translateCopy("Evet, aldım", language), onPress: () => { void updateSaleStatus(saleId, "paid").then((ok) => showToast(translateCopy(ok ? "Komisyon ödendi olarak kapandı." : "İşlem kaydedilemedi. Bağlantını kontrol edip tekrar dene.", language), ok ? "success" : "info")); } }
+      ]
+    );
+  }
+
   const partnershipActions: PartnershipCardActions = {
     copy: copyText,
     whatsapp: openWhatsapp,
@@ -354,7 +369,7 @@ function PartnerScreenInner() {
     messageSeller,
     claimSale,
     updateLeadStatus,
-    updateSaleStatus,
+    updateSaleStatus: (saleId: string, status: SaleStatus, reason?: string) => { if (status === "paid") confirmReceived(saleId); else void updateSaleStatus(saleId, status, reason); },
     dispute: (saleId: string) => setDisputeSaleId(saleId),
     reapply: onJoin,
     leave: (partnershipId: string, title: string) => {
@@ -634,7 +649,7 @@ function PartnerScreenInner() {
                         const canDispute = s.status !== "paid" && s.status !== "cancelled" && s.status !== "disputed";
                         return (
                           <View key={s.id} style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
-                            <OppMiniRow title={displayListingTitle(l?.title, translateCopy("Ürün", language))} image={l?.image} right={money(s.commissionAmount)} sub={saleLabels[s.status]} />
+                            <OppMiniRow title={displayListingTitle(l?.title, translateCopy("Ürün", language))} image={l?.image} right={moneyIn(s.commissionAmount, l?.currency)} sub={saleLabels[s.status]} />
                             {/* Faz 2: alıcı-taraflı doğrulama durumu (ortak için güven sinyali). */}
                             {s.buyerConfirmedAt || s.buyerConfirmStatus === "confirmed" ? (
                               <View style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
@@ -655,7 +670,7 @@ function PartnerScreenInner() {
                             <DisputeNote sale={s} partnerId={currentUser.id} sellerId={l?.ownerId} currentUserId={currentUser.id} />
                             {canConfirm || canDispute ? (
                               <View style={{ flexDirection: "row", gap: 8 }}>
-                                {canConfirm ? <View style={{ flex: 1 }}><PrimaryButton tone="soft" onPress={() => updateSaleStatus(s.id, "paid")}>{s.status === "disputed" ? "Çözüldü · Aldım" : "Ödemeyi Aldım"}</PrimaryButton></View> : null}
+                                {canConfirm ? <View style={{ flex: 1 }}><PrimaryButton tone="soft" onPress={() => confirmReceived(s.id, s.status)}>{s.status === "disputed" ? "Çözüldü · Aldım" : "Ödemeyi Aldım"}</PrimaryButton></View> : null}
                                 {canDispute ? <View style={{ flex: 1 }}><PrimaryButton tone="secondary" onPress={() => setDisputeSaleId(s.id)}>Anlaşmazlık</PrimaryButton></View> : null}
                               </View>
                             ) : null}
@@ -725,7 +740,7 @@ function PartnerScreenInner() {
                         <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{translateCopy(saleLabels[s.status], language)}</Text>
                         <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, fontWeight: "600" }}>{displayListingTitle(l?.title, translateCopy("Ürün", language))}</Text>
                       </View>
-                      <Text style={{ color: colors.success, fontSize: 13, fontWeight: "900" }}>+{money(s.commissionAmount)}</Text>
+                      <Text style={{ color: colors.success, fontSize: 13, fontWeight: "900" }}>+{moneyIn(s.commissionAmount, l?.currency)}</Text>
                     </View>
                   );
                 })
@@ -1032,8 +1047,11 @@ function PartnershipCard({ listing, partnership, listingLeads, listingSales, cli
   const sellerName = findUser(listing.ownerId)?.name;
   // Ortak paylaşımı: hazır metinlerin başında zorunlu reklam bildirimi ("#Reklam · Satıcı: …").
   const templates = listingShareTemplates(listing, url, undefined, adDisclosureLine(sellerName)); // düz ürün linki (referans/takip yok)
-  const earned = listingSales.reduce((sum, sale) => sum + sale.commissionAmount, 0);
+  // Kazanç iptalleri SAYMAZ; "Ödenen" = gerçekten kapanmış (paid) satış sayısı. Eskiden "Ödenen"
+  // seller_paid (ortak onayı bekleyen) sayısını gösteriyor, ödenmişleri hiç saymıyordu.
+  const earned = listingSales.filter(isCountedSale).reduce((sum, sale) => sum + sale.commissionAmount, 0);
   const sellerPaidCount = listingSales.filter((sale) => sale.status === "seller_paid").length;
+  const paidCount = listingSales.filter((sale) => sale.status === "paid").length;
   // Kademeli oran ve kalan bonus için: bu ortağın bu ilandaki iptal olmayan satış sayısı.
   const priorSales = listingSales.filter((sale) => sale.status !== "cancelled").length;
   return (
@@ -1138,8 +1156,8 @@ function PartnershipCard({ listing, partnership, listingLeads, listingSales, cli
         <Metric label="Satış" value={`${listingSales.length}`} />
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Metric label="Kazanç" value={money(earned)} />
-        <Metric label="Ödenen" value={`${sellerPaidCount}`} />
+        <Metric label="Kazanç" value={moneyIn(earned, listing.currency)} />
+        <Metric label="Ödenen" value={`${paidCount}`} />
       </View>
       {/* Dönüşüm hunisi: talep → satış (link/tıklama takibi YOK — model gereği). */}
       {listingLeads.length > 0 ? (
@@ -1165,7 +1183,7 @@ function PartnershipCard({ listing, partnership, listingLeads, listingSales, cli
               {([["contacted", "İletişimde"], ["interested", "İlgileniyor"], ["lost", "Kayıp"]] as const).map(([st, lbl]) => {
                 const on = lead.status === st;
                 return (
-                  <Pressable key={st} onPress={() => actions.updateLeadStatus(lead.id, st)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 6 }}>
+                  <Pressable key={st} onPress={() => actions.updateLeadStatus(lead.id, st)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 40, paddingHorizontal: 12, paddingVertical: 6 }}>
                     <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 11.5, fontWeight: "800" }}>{translateCopy(lbl, language)}</Text>
                   </Pressable>
                 );
@@ -1179,10 +1197,10 @@ function PartnershipCard({ listing, partnership, listingLeads, listingSales, cli
       {listingSales.map((sale) => (
         <View key={sale.id} style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 10, paddingTop: 12 }}>
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Metric label="Satış" value={money(sale.amount)} />
-            <Metric label="Komisyon" value={money(sale.commissionAmount)} />
+            <Metric label="Satış" value={moneyIn(sale.amount, listing.currency)} />
+            <Metric label="Komisyon" value={moneyIn(sale.commissionAmount, listing.currency)} />
           </View>
-          {sale.bonusApplied ? <StatusPill label={`${translateCopy("Bonus dahil", language)} +${money(sale.bonusApplied)}`} tone="success" /> : null}
+          {sale.bonusApplied ? <StatusPill label={`${translateCopy("Bonus dahil", language)} +${moneyIn(sale.bonusApplied, listing.currency)}`} tone="success" /> : null}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Metric label="Adet" value={`${sale.quantity ?? 1}`} />
             <Metric label="İade sonu" value={sale.returnUntil ?? "-"} />

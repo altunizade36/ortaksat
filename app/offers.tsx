@@ -17,6 +17,7 @@ import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useMounted } from "@/lib/layout";
 import { shortDate } from "@/lib/locale";
 import { showToast } from "@/lib/toast";
+import { Alert } from "@/lib/alert";
 import type { Offer } from "@/lib/types";
 import { useNativeRefresh } from "@/lib/use-native-refresh";
 import { useStore } from "@/lib/use-store";
@@ -111,7 +112,7 @@ function OffersInner() {
             <Pressable
               accessibilityRole="button"
               disabled={busy !== null}
-              onPress={() => void act(o.id, "accept_counter")}
+              onPress={() => Alert.alert(translateCopy("Karşı teklifi kabul et", language), translateCopy("Satıcının karşı teklifi kabul edilsin mi? Kabulden sonra ödeme ve teslimatı satıcıyla doğrudan konuşursun.", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Kabul Et", language), onPress: () => void act(o.id, "accept_counter") }])}
               style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.success, borderRadius: 9, flexDirection: "row", gap: 6, opacity: busy !== null ? 0.5 : pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
             >
               <MaterialCommunityIcons name="check" size={15} color="#FFFFFF" />
@@ -122,7 +123,7 @@ function OffersInner() {
             <Pressable
               accessibilityRole="button"
               disabled={busy !== null}
-              onPress={() => void act(o.id, "reject_counter")}
+              onPress={() => Alert.alert(translateCopy("Karşı teklifi reddet", language), translateCopy("Karşı teklif reddedilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Reddet", language), style: "destructive", onPress: () => void act(o.id, "reject_counter") }])}
               style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, opacity: busy !== null ? 0.5 : pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
             >
               <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Reddet", language)}</Text>
@@ -134,9 +135,8 @@ function OffersInner() {
           <Pressable
             accessibilityRole="button"
             disabled={busy !== null}
-            onPress={() => void act(o.id, "withdrawn")}
-            hitSlop={6}
-            style={({ pressed }) => ({ alignSelf: "flex-start", opacity: busy !== null ? 0.5 : pressed ? 0.7 : 1 })}
+            onPress={() => Alert.alert(translateCopy("Teklifi geri çek", language), translateCopy("Gönderdiğin teklif geri çekilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Geri Çek", language), style: "destructive", onPress: () => void act(o.id, "withdrawn") }])}
+            style={({ pressed }) => ({ alignItems: "center", alignSelf: "flex-start", borderColor: colors.accent, borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 40, opacity: busy !== null ? 0.5 : pressed ? 0.7 : 1, paddingHorizontal: 14 })}
           >
             <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "900" }}>{translateCopy("Teklifi geri çek", language)}</Text>
           </Pressable>

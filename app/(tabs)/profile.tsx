@@ -4,7 +4,7 @@ import { MobileProfile } from "@/components/mobile/profile";
 import { UserAvatar } from "@/components/user-avatar";
 import { ProfileCoverImage } from "@/components/profile-cover-image";
 import { MaterialCommunityIcons } from "@/components/icons";
-import { Link, type Href } from "expo-router";
+import { Link, type Href, useRouter } from "expo-router";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { Alert } from "@/lib/alert";
@@ -30,6 +30,7 @@ import { WebContainer } from "@/components/web-container";
 function ProfileScreenInner() {
   const { backendMode, blockedUserIds, conversations, currentUser, favorites, followedSellerIds, leads, listings, messages, notifications, offers, partnerships, refreshUserData, reports, reviews, sales, signOut } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
+  const router = useRouter();
   const { language, t } = useLanguage();
   const isLiveAccount = backendMode === "supabase" && currentUser.id.includes("-");
   const myListings = listings.filter((listing) => listing.ownerId === currentUser.id);
@@ -307,7 +308,14 @@ function ProfileScreenInner() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {isStaff ? <Shortcut href={"/admin" as Href} icon="shield-crown-outline" label={translateCopy("Yönetim", language)} /> : null}
           <Shortcut href={{ pathname: "/store/[id]", params: { id: currentUser.id } }} icon="store-search-outline" label={translateCopy("Mağazam", language)} />
-          <Shortcut href="/auth" icon="account-switch-outline" label={t("switchAccounts")} />
+          {/* "Hesap değiştir": /auth girişli kullanıcıyı ana sayfaya geri atıyordu (işe yaramıyordu) →
+              önce onaylı çıkış, sonra giriş ekranı. */}
+          {isLiveAccount ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t("switchAccounts")} onPress={() => Alert.alert(t("switchAccounts"), translateCopy("Başka bir hesapla girmek için bu cihazdan çıkış yapılacak.", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Çıkış yap ve devam et", language), onPress: () => { void signOut().finally(() => router.replace("/auth" as Href)); } }])} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexBasis: "31%", flexGrow: 1, gap: 6, justifyContent: "center", minHeight: 72, padding: 8 }}>
+              <MaterialCommunityIcons name="account-switch-outline" size={21} color={colors.primary} />
+              <Text adjustsFontSizeToFit minimumFontScale={0.82} numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "900" }}>{t("switchAccounts")}</Text>
+            </Pressable>
+          ) : null}
           {/* Girişli (canlı) hesapta "Giriş Yap / Kayıt Ol" gösterme — gereksiz/kafa karıştırıcı. */}
           {!isLiveAccount ? <Shortcut href="/auth" icon="login" label={t("signInRegister")} /> : null}
           <Shortcut href="/legal" icon="face-agent" label={t("customerService")} />

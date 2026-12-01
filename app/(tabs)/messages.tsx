@@ -21,7 +21,7 @@ import { bubbleRadius } from "@/lib/chat-bubble";
 
 import { SafeRemoteImage } from "@/components/safe-remote-image";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 
 import { Alert } from "@/lib/alert";
 
@@ -36,6 +36,7 @@ import { useNativeRefresh } from "@/lib/use-native-refresh";
 import { useForegroundRefresh } from "@/lib/use-foreground-refresh";
 import { uploadMessageAttachment } from "@/lib/live-service";
 import { fetchSellerPhone } from "@/lib/supabase-data";
+import { showToast } from "@/lib/toast";
 import { useTypingIndicator } from "@/lib/use-typing";
 import { useContentWidth, useIsWideWeb, useMounted } from "@/lib/layout";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
@@ -43,6 +44,7 @@ import { searchKey, shortDate } from "@/lib/locale";
 import { displayText } from "@/lib/text";
 import type { Conversation, Lead, Message, Partnership } from "@/lib/types";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
+import { useOlderMessages } from "@/lib/use-older-messages";
 import { isComposerSendKey } from "@/lib/composer-keys";
 import { usePairBlocked } from "@/lib/use-pair-blocked";
 import { useScreenActive } from "@/lib/use-screen-active";
@@ -113,7 +115,7 @@ const sourceLabels: Record<Lead["source"], string> = {
 };
 
 function MessagesScreenInner() {
-  const { conversations, currentUser, findConversation, findListing, findUser, leads, markConversationRead, messages, partnerships, refreshUserData, sales, sendConversationMessage, retryMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
+  const { conversations, currentUser, findConversation, findListing, findUser, leads, markConversationRead, messages, partnerships, refreshUserData, sales, sendConversationMessage, retryMessage, isUserBlocked, blockUser, unblockUser, isSuspended, isFollowing, toggleFollow: toggleSellerFollow } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
   // Sekme ön plana dönünce mesajları tazele (WS askıdayken kaçan yanıtları getirir).
   useForegroundRefresh(refreshUserData);
@@ -132,7 +134,7 @@ function MessagesScreenInner() {
   const [attaching, setAttaching] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
   // Yıldız / takip / arşiv artık kullanıcıya göre kalıcı (web localStorage).
-  const { starred, following, archivedIds, toggleStar, toggleFollow, toggleArchive } = useInboxPrefs(currentUser.id);
+  const { starred, archivedIds, toggleStar, toggleArchive } = useInboxPrefs(currentUser.id);
   const [showArchived, setShowArchived] = useState(false);
   const deskScrollRef = useRef<ScrollViewInstance>(null);
   // Yukarı kaydırıldıysa gelen mesaj/görsel zorla aşağı çekmesin (dibe yakınken in).
@@ -256,6 +258,10 @@ function MessagesScreenInner() {
     deskNearBottomRef.current = true;
     deskScrollRef.current?.scrollToEnd({ animated: false });
   }, [selectedId]);
+
+  // Seçili sohbetin sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
+  const selectedMessages = useMemo(() => (selectedConversation ? messages.filter((m) => m.conversationId === selectedConversation.id) : []), [messages, selectedConversation]);
+  const older = useOlderMessages(selectedConversation?.id, selectedMessages);
 
   if (isWideWeb) {
     const activeConversation = selectedConversation;
@@ -424,9 +430,9 @@ function MessagesScreenInner() {
                     )}
                   </View>
                   {roomForContextPanel ? <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("İlan ayrıntıları", language)} accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails((v) => !v)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: showDetails ? colors.primarySoft : colors.surfaceAlt }}><MaterialCommunityIcons name="information-outline" size={20} color={colors.primaryDark} /></Pressable> : null}
-                  {activeOther?.id && activeListing?.contactMethod !== "message" ? (
+                  {activeOther?.id && activeListing && activeListing.contactMethod !== "message" ? (
                     // Telefon feed'de taşınmaz; arama anında (girişli kullanıcı) çekilir.
-                    <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Ara", language)} onPress={async () => { const p = activeOther.phone || (await fetchSellerPhone(activeOther.id)); const tel = p.replace(/[^0-9+]/g, ""); if (tel) void openUrlSafe(`tel:${tel}`); }} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 }}><MaterialCommunityIcons name="phone-outline" size={16} color={colors.muted} /></Pressable>
+                    <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Ara", language)} onPress={async () => { const p = activeOther.phone || (await fetchSellerPhone(activeOther.id)); const tel = p.replace(/[^0-9+]/g, ""); if (tel) void openUrlSafe(`tel:${tel}`); else showToast(translateCopy("Satıcı telefon numarası paylaşmamış; mesajla iletişime geç.", language), "info"); }} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 }}><MaterialCommunityIcons name="phone-outline" size={16} color={colors.muted} /></Pressable>
                   ) : null}
                   <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Sohbet seçenekleri", language)} accessibilityState={{ expanded: showTools }} onPress={() => setShowTools((v) => !v)} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name="dots-horizontal" size={21} color={colors.muted}/></Pressable>
                 </View>
@@ -464,7 +470,16 @@ function MessagesScreenInner() {
                 ) : null}
 
                 <ScrollView ref={deskScrollRef} scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; deskNearBottomRef.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 120; }} onContentSizeChange={() => { if (deskNearBottomRef.current) deskScrollRef.current?.scrollToEnd({ animated: false }); }} showsVerticalScrollIndicator={false} style={{ backgroundColor: colors.background, flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: activeMessages.length === 0 ? "center" : "flex-start", padding: 22 }}>
-                  {activeMessages.length === 0 ? <EmptyState title={translateCopy("Henüz mesaj yok", language)} body={translateCopy("İlk mesajı yaz ve konuşmayı başlat.", language)} mascot="mobile" /> : null}
+                  {older.hasOlder || older.olderError ? (
+                    <View style={{ alignItems: "center", marginBottom: 12 }}>
+                      <Pressable accessibilityRole="button" disabled={older.loadingOlder} onPress={() => void (older.olderError ? older.retryOlder() : older.loadOlder())} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 40, paddingHorizontal: 16 }}>
+                        <MaterialCommunityIcons name={older.olderError ? "refresh" : "history"} size={16} color={colors.primaryDark} />
+                        <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{older.loadingOlder ? translateCopy("Yükleniyor…", language) : older.olderError ? translateCopy("Geçmiş yüklenemedi · Tekrar dene", language) : translateCopy("Daha eski mesajlar", language)}</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {activeMessages.length === 0 && !older.historyReady ? <View style={{ alignItems: "center", padding: 24 }}><ActivityIndicator color={colors.primary} /></View> : null}
+                  {activeMessages.length === 0 && older.historyReady ? <EmptyState title={translateCopy("Henüz mesaj yok", language)} body={translateCopy("İlk mesajı yaz ve konuşmayı başlat.", language)} mascot="mobile" /> : null}
                   {activeMessages.map((m, i) => {
                     const mine = m.senderId === currentUser.id;
                     const showDay = i === 0 || msgDay(m.createdAt) !== msgDay(activeMessages[i - 1].createdAt);
@@ -535,7 +550,7 @@ function MessagesScreenInner() {
                     </View>
                   ) : null}
                   {/* BAŞLANGIÇ ÖNERİLERİ: sohbet boşken. Dokunmak yalnız yazı kutusunu doldurur; mesajı kullanıcı gönderir. */}
-                  {!activeBlocked && !activeBlockedByOther && !activeClosed && activeMessages.length === 0 && !draft.trim() ? (
+                  {!activeBlocked && !activeBlockedByOther && !activeClosed && activeMessages.length === 0 && older.historyReady && !draft.trim() ? (
                     <View testID="chat-starters" style={{ gap: 7 }}>
                       <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{translateCopy("Mesajını yaz ya da bir öneriye dokun; kutuya yazılır, göndermek sana kalır.", language)}</Text>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
@@ -616,7 +631,9 @@ function MessagesScreenInner() {
                         <Link href={{ pathname: "/store/[id]", params: { id: activeOtherId } }} asChild><Pressable style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 9, flex: 1, paddingVertical: 9 }}><Text style={{ color: "#FFFFFF", fontSize: 11.5, fontWeight: "700" }}>{translateCopy("Profili Gör", language)}</Text></Pressable></Link>
                       ) : null}
                       <Link href={{ pathname: "/listing/[id]", params: { id: activeListing.id } }} asChild><Pressable style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 9, borderWidth: 1, flex: 1, paddingVertical: 9 }}><Text style={{ color: colors.ink, fontSize: 11.5, fontWeight: "700" }}>{translateCopy("İlanı Gör", language)}</Text></Pressable></Link>
-                      <Pressable accessibilityRole="button" onPress={() => toggleFollow(activeOtherId ?? "")} style={{ alignItems: "center", backgroundColor: following[activeOtherId ?? ""] ? colors.primarySoft : colors.surface, borderColor: following[activeOtherId ?? ""] ? colors.primary : colors.line, borderRadius: 9, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 9 }}><Text style={{ color: colors.primaryDark, fontSize: 11.5, fontWeight: "700" }}>{following[activeOtherId ?? ""] ? translateCopy("Takipte", language) : translateCopy("+ Takip", language)}</Text></Pressable>
+                      {/* GERÇEK takip (store/follows tablosu): eskiden yalnız tarayıcıya yerel bayrak yazıyordu → satıcı
+                          Takip Ettiklerin'de görünmüyor, yeni ilan bildirimi gelmiyordu. */}
+                      <Pressable accessibilityRole="button" accessibilityLabel={activeOtherId && isFollowing(activeOtherId) ? translateCopy("Takibi bırak", language) : translateCopy("Satıcıyı takip et", language)} onPress={() => { if (activeOtherId) toggleSellerFollow(activeOtherId); }} style={{ alignItems: "center", backgroundColor: activeOtherId && isFollowing(activeOtherId) ? colors.primarySoft : colors.surface, borderColor: activeOtherId && isFollowing(activeOtherId) ? colors.primary : colors.line, borderRadius: 9, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 9 }}><Text style={{ color: colors.primaryDark, fontSize: 11.5, fontWeight: "700" }}>{activeOtherId && isFollowing(activeOtherId) ? translateCopy("Takipte", language) : translateCopy("+ Takip", language)}</Text></Pressable>
                     </View>
                   </View>
 
@@ -666,7 +683,7 @@ function MessagesScreenInner() {
         <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 8, paddingHorizontal: 14 }}>
           <MaterialCommunityIcons name="magnify" size={20} color={colors.muted} />
           <TextInput value={query} onChangeText={setQuery} accessibilityLabel={t("searchMessagesPlaceholder")} placeholder={t("searchMessagesPlaceholder")} placeholderTextColor={colors.muted} style={{ color: colors.ink, flex: 1, fontSize: 14.5, minHeight: 44, paddingVertical: 8 }} />
-          {query ? <Pressable onPress={() => setQuery("")} hitSlop={10}><MaterialCommunityIcons name="close-circle" size={19} color={colors.muted} /></Pressable> : null}
+          {query ? <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Aramayı temizle", language)} onPress={() => setQuery("")} hitSlop={12}><MaterialCommunityIcons name="close-circle" size={19} color={colors.muted} /></Pressable> : null}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 7 }}>
           {mobileFilters.map((f) => {

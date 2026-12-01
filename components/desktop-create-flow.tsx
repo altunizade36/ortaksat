@@ -17,7 +17,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getCategoryIcon } from "@/lib/categories";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { Mascot } from "@/components/brand/Mascot";
@@ -1138,6 +1139,51 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
         {isWideWeb ? <Text style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600" }}>{translateCopy("Fotoğraf ekle, detayları gir, yayınla.", language)}</Text> : null}
       </View>
 
+      {/* İLERLEME: kullanıcı önündeki adımları ve neyin eksik kaldığını görür. Durum formIssues'tan
+          (yayına engel olan gerçek doğrulama) türetilir; adıma basınca o alana kaydırılır. */}
+      {(() => {
+        const coreKeys = new Set(["photos", "category", "location", "commission", "tiers", "bonus", "maxPartners", "legal", "video"]);
+        const detailIssue = formIssues.find((issue) => !coreKeys.has(issue.key));
+        const steps: Array<{ key: string; focus: string; label: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; done: boolean }> = [
+          { key: "photos", focus: "photos", label: translateCopy("Fotoğraf", language), icon: "image-multiple-outline", done: images.length > 0 },
+          { key: "category", focus: "category", label: translateCopy("Kategori", language), icon: "shape-outline", done: !!schema },
+          { key: "details", focus: detailIssue?.key ?? "title", label: translateCopy("Bilgiler", language), icon: "text-box-edit-outline", done: !!schema && !detailIssue },
+          { key: "location", focus: "location", label: translateCopy("Konum", language), icon: "map-marker-outline", done: !!schema && !issueFor("location") },
+          { key: "commission", focus: "commission", label: translateCopy("Komisyon", language), icon: "percent-outline", done: !!schema && !issueFor("commission") && !issueFor("tiers") && !issueFor("bonus") && !issueFor("maxPartners") },
+          { key: "legal", focus: "legal", label: translateCopy("Onay", language), icon: "check-decagram-outline", done: acceptedLegal },
+        ];
+        const doneCount = steps.filter((s) => s.done).length;
+        const next = steps.find((s) => !s.done);
+        if (isWideWeb) {
+          return (
+            <View accessibilityLabel={`${translateCopy("İlan adımları", language)}: ${doneCount}/${steps.length}`} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 10 }}>
+              {steps.map((s, i) => (
+                <Fragment key={s.key}>
+                  {i > 0 ? <View style={{ backgroundColor: steps[i - 1].done ? colors.primary : colors.line, flex: 1, height: 2, minWidth: 12 }} /> : null}
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${s.label}: ${s.done ? translateCopy("tamam", language) : translateCopy("eksik", language)}`} onPress={() => focusIssue(s.focus)} style={{ alignItems: "center", backgroundColor: s.done ? colors.primarySoft : next?.key === s.key ? colors.goldSoft : colors.surfaceAlt, borderColor: s.done ? colors.primary : next?.key === s.key ? colors.gold : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 36, paddingHorizontal: 12 }}>
+                    <MaterialCommunityIcons name={s.done ? "check-circle" : s.icon} size={16} color={s.done ? colors.primary : next?.key === s.key ? colors.goldInk : colors.muted} />
+                    <Text style={{ color: s.done ? colors.primaryDark : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{s.label}</Text>
+                  </Pressable>
+                </Fragment>
+              ))}
+            </View>
+          );
+        }
+        return (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${translateCopy("İlan adımları", language)}: ${doneCount}/${steps.length}`} onPress={() => next && focusIssue(next.focus)} style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, gap: 8, padding: 12 }}>
+            <View style={{ flexDirection: "row", gap: 4 }}>
+              {steps.map((s) => <View key={s.key} style={{ backgroundColor: s.done ? colors.primary : next?.key === s.key ? colors.gold : colors.line, borderRadius: 999, flex: 1, height: 5 }} />)}
+            </View>
+            <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+              <Text style={{ color: colors.ink, flex: 1, fontSize: 12.5, fontWeight: "800", minWidth: 0 }} numberOfLines={1}>
+                {next ? `${translateCopy("Sıradaki adım", language)}: ${next.label}` : translateCopy("Her şey hazır — yayınlayabilirsin", language)}
+              </Text>
+              <Text style={{ color: colors.muted, fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "800" }}>{doneCount}/{steps.length}</Text>
+            </View>
+          </Pressable>
+        );
+      })()}
+
       {/* Yarım kalan taslak — "kaldığın yerden devam et" */}
       {pendingDraft ? (
         <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 14, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 14 }}>
@@ -1175,34 +1221,27 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
               </View>
             </View>
           ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf ekle — galeriden / cihazdan seç", language)} onPress={() => void pickFromGallery()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.primarySoft : colors.surfaceAlt, borderColor: colors.primary, borderRadius: 14, borderStyle: "dashed", borderWidth: 2, gap: 8, height: isWideWeb ? 200 : 164, justifyContent: "center", padding: 18, width: "100%" })}>
-              <MaterialCommunityIcons name="image-plus" size={36} color={colors.primary} />
-              <Text style={{ color: colors.primaryDark, fontSize: 14, fontWeight: "900", textAlign: "center" }}>{translateCopy("Fotoğraf eklemek için dokun", language)}</Text>
-              <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", textAlign: "center" }}>{translateCopy("Galerinden seç · ilk eklediğin kapak olur.", language)}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf ekle — galeriden / cihazdan seç", language)} onPress={() => void pickFromGallery()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed || dragOver ? colors.primarySoft : colors.surfaceAlt, borderColor: colors.primary, borderRadius: 14, borderStyle: "dashed", borderWidth: 2, gap: 8, height: isWideWeb ? 220 : 176, justifyContent: "center", padding: 18, width: "100%" })}>
+              <View style={{ alignItems: "center", backgroundColor: colors.surface, borderRadius: 999, height: 60, justifyContent: "center", width: 60 }}>
+                <MaterialCommunityIcons name={dragOver ? "tray-arrow-down" : "image-plus"} size={30} color={colors.primary} />
+              </View>
+              <Text style={{ color: colors.primaryDark, fontSize: 15, fontWeight: "900", textAlign: "center" }}>{dragOver ? translateCopy("Bırak, ekleyelim", language) : isWideWeb ? translateCopy("Fotoğraf seç ya da buraya sürükle", language) : translateCopy("Fotoğraf eklemek için dokun", language)}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", textAlign: "center" }}>{isWideWeb ? translateCopy("Ctrl+V ile yapıştırabilirsin · ilk fotoğraf kapak olur", language) : translateCopy("Galerinden seç · ilk eklediğin kapak olur.", language)}</Text>
             </Pressable>
           )}
 
-          {/* Ekle butonları — kamera (yalnız native) + galeri/cihaz */}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {Platform.OS !== "web" ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf çek", language)} onPress={() => void captureFromCamera()} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 11, flexDirection: "row", gap: 7, minHeight: 48, paddingHorizontal: 16 }}>
-                <MaterialCommunityIcons name="camera-outline" size={18} color={colors.primaryDark} />
-                <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{translateCopy("Fotoğraf çek", language)}</Text>
-              </Pressable>
-            ) : null}
+          {/* Ekle düğmeleri yalnız UYGULAMADA (kamera + galeri). Web'de boş kutu tıklanır/sürüklenir; dolunca
+              küçük görsellerin sonundaki "+ Ekle" karesi kullanılır (eskiden aynı iş için 3 ayrı alan vardı). */}
+          {Platform.OS !== "web" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf çek", language)} onPress={() => void captureFromCamera()} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 11, flexDirection: "row", gap: 7, minHeight: 48, paddingHorizontal: 16 }}>
+              <MaterialCommunityIcons name="camera-outline" size={18} color={colors.primaryDark} />
+              <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{translateCopy("Fotoğraf çek", language)}</Text>
+            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf ekle — galeriden / cihazdan seç", language)} onPress={() => void pickFromGallery()} style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 11, flex: 1, flexDirection: "row", gap: 7, justifyContent: "center", minHeight: 48, minWidth: 150, paddingHorizontal: 16 }}>
               <MaterialCommunityIcons name="image-plus" size={17} color="#FFFFFF" />
               <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "800" }}>{translateCopy("Fotoğraf Ekle", language)}</Text>
             </Pressable>
-          </View>
-
-          {/* Sürükle-bırak / Ctrl+V — yalnız geniş web */}
-          {Platform.OS === "web" && isWideWeb ? (
-            <View style={{ alignItems: "center", backgroundColor: dragOver ? colors.primarySoft : colors.surfaceAlt, borderColor: dragOver ? colors.primary : colors.line, borderRadius: 12, borderStyle: "dashed", borderWidth: 2, gap: 4, paddingVertical: 14 }}>
-              <MaterialCommunityIcons name={dragOver ? "tray-arrow-down" : "image-plus"} size={22} color={dragOver ? colors.primaryDark : colors.subtle} />
-              <Text style={{ color: dragOver ? colors.primaryDark : colors.muted, fontSize: 12, fontWeight: "800", textAlign: "center" }}>{dragOver ? translateCopy("Bırak, ekleyelim", language) : translateCopy("Fotoğrafları buraya sürükle — ya da Ctrl+V ile yapıştır", language)}</Text>
-            </View>
-          ) : null}
+          </View> : null}
 
           {/* Sayaç + öneri */}
           <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -1220,7 +1259,7 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
               {images.map((img, i) => (
                 <View key={img + i} style={{ borderColor: i === 0 ? colors.primary : colors.line, borderRadius: 12, borderWidth: i === 0 ? 2 : 1, height: 92, overflow: "hidden", width: 120 }}>
                   <SafeRemoteImage uri={img} style={{ height: "100%", width: "100%" }} contentFit="cover" />
-                  <Pressable accessibilityLabel={translateCopy("Kaldır", language)} onPress={() => setImages((s) => s.filter((_, idx) => idx !== i))} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 999, height: 22, justifyContent: "center", position: "absolute", right: 5, top: 5, width: 22 }}>
+                  <Pressable accessibilityLabel={translateCopy("Kaldır", language)} onPress={() => setImages((s) => s.filter((_, idx) => idx !== i))} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 999, height: 28, justifyContent: "center", position: "absolute", right: 5, top: 5, width: 28 }}>
                     <MaterialCommunityIcons name="close" size={14} color="#FFFFFF" />
                   </Pressable>
                   {i === 0 ? (
@@ -1233,18 +1272,24 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
                   )}
                   <View style={{ bottom: 5, flexDirection: "row", gap: 4, position: "absolute", right: 5 }}>
                     {i > 0 ? (
-                      <Pressable accessibilityLabel={translateCopy("Sola taşı", language)} onPress={() => setImages((s) => { const n = [...s]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, height: 22, justifyContent: "center", width: 22 }}>
+                      <Pressable accessibilityLabel={translateCopy("Sola taşı", language)} onPress={() => setImages((s) => { const n = [...s]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, height: 28, justifyContent: "center", width: 28 }}>
                         <MaterialCommunityIcons name="chevron-left" size={15} color="#FFFFFF" />
                       </Pressable>
                     ) : null}
                     {i < images.length - 1 ? (
-                      <Pressable accessibilityLabel={translateCopy("Sağa taşı", language)} onPress={() => setImages((s) => { const n = [...s]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n; })} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, height: 22, justifyContent: "center", width: 22 }}>
+                      <Pressable accessibilityLabel={translateCopy("Sağa taşı", language)} onPress={() => setImages((s) => { const n = [...s]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n; })} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, height: 28, justifyContent: "center", width: 28 }}>
                         <MaterialCommunityIcons name="chevron-right" size={15} color="#FFFFFF" />
                       </Pressable>
                     ) : null}
                   </View>
                 </View>
               ))}
+              {images.length < MAX_PHOTOS ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Fotoğraf ekle — galeriden / cihazdan seç", language)} onPress={() => void pickFromGallery()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed || dragOver ? colors.primarySoft : colors.surfaceAlt, borderColor: colors.primary, borderRadius: 12, borderStyle: "dashed", borderWidth: 2, gap: 4, height: 92, justifyContent: "center", width: 120 })}>
+                  <MaterialCommunityIcons name="plus" size={22} color={colors.primary} />
+                  <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy("Ekle", language)}</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 
@@ -1932,6 +1977,20 @@ function CategoryDropdowns({ value, onChange, presetFormKey }: { value: Category
           <Pressable accessibilityRole="button" onPress={() => onChange(value.slice(0, -1))} hitSlop={6} style={{ marginLeft: 6, minHeight: 28, justifyContent: "center" }}>
             <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800", textDecorationLine: "underline" }}>{translateCopy("Bir seviye geri", language)}</Text>
           </Pressable>
+        </View>
+      ) : null}
+      {/* HIZLI SEÇİM: hiçbir şey seçilmemişken ana kategoriler simgeli kutular (tek dokunuş). Açılır liste
+          ve arama aşağıda/yukarıda aynen durur; kutu yalnız ilk seviyeyi doldurur. */}
+      {value.length === 0 && !query.trim() ? (
+        <View testID="listing-category-tiles" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {categoryTree.map((node) => (
+            <Pressable key={node.key} accessibilityRole="button" accessibilityLabel={translateCopy(node.label, language)} onPress={() => onChange([node])} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexBasis: isWideWeb ? 150 : 140, flexDirection: "row", flexGrow: 1, gap: 9, minHeight: 52, minWidth: 0, paddingHorizontal: 11, paddingVertical: 8 }}>
+              <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 9, height: 32, justifyContent: "center", width: 32 }}>
+                <MaterialCommunityIcons name={getCategoryIcon(node.label)} size={18} color={colors.primaryDark} />
+              </View>
+              <Text numberOfLines={2} style={{ color: colors.ink, flex: 1, fontSize: 12.5, fontWeight: "800", lineHeight: 16, minWidth: 0 }}>{translateCopy(node.label, language)}</Text>
+            </Pressable>
+          ))}
         </View>
       ) : null}
     <View testID="listing-category-levels" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>

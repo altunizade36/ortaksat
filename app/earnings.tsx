@@ -15,7 +15,10 @@ import { AuthRequired } from "@/components/auth-gate";
 import { DisputeModal } from "@/components/dispute-modal";
 import { Card, EmptyState, PrimaryButton } from "@/components/ui";
 import { WebFooter } from "@/components/web-landing";
-import { money } from "@/lib/format";
+import { money, moneyGrouped, moneyIn } from "@/lib/format";
+import { isCountedSale, isOpenSale } from "@/lib/commission-buckets";
+import { Alert } from "@/lib/alert";
+import { showToast } from "@/lib/toast";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useNativeRefresh } from "@/lib/use-native-refresh";
 import { useIsWideWeb, useMounted } from "@/lib/layout";
@@ -38,7 +41,7 @@ const STATUS_META: Record<SaleStatus, { label: string; tint: string; color: stri
 
 const TR_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 
-type Txn = { id: string; title: string; image?: string; date: string; sortAt: number; amount: number; commission: number; status: SaleStatus; disputeReason?: string };
+type Txn = { id: string; title: string; image?: string; date: string; sortAt: number; amount: number; commission: number; status: SaleStatus; disputeReason?: string; currency?: string };
 
 function saleDate(s: { paidAt?: string; approvedAt?: string; createdAt?: string }) {
   const raw = s.paidAt ?? s.approvedAt ?? s.createdAt ?? "";
@@ -83,22 +86,26 @@ function EarningsScreenInner() {
   const txns: Txn[] = sourceSales
     .map((s) => {
       const listing = findListing(s.listingId);
-      return { id: s.id, title: listing ? displayListingTitle(listing.title) : translateCopy("İlan", language), image: listing?.image, date: s.paidAt ?? s.approvedAt ?? (s.createdAt ? s.createdAt.slice(0, 10) : "—"), sortAt: saleDate(s), amount: s.amount, commission: s.commissionAmount, status: s.status, disputeReason: s.disputeReason };
+      return { id: s.id, title: listing ? displayListingTitle(listing.title) : translateCopy("İlan", language), image: listing?.image, date: s.paidAt ?? s.approvedAt ?? (s.createdAt ? s.createdAt.slice(0, 10) : "—"), sortAt: saleDate(s), amount: s.amount, commission: s.commissionAmount, status: s.status, disputeReason: s.disputeReason, currency: listing?.currency };
     })
     .sort((a, b) => b.sortAt - a.sortAt);
 
   // Grafik/istatistik metriği role göre: ortak → kazandığı komisyon; satıcı → satış cirosu.
   const metric = (t: Txn) => (isSeller ? t.amount : t.commission);
-  const totalCommission = txns.reduce((sum, t) => sum + t.commission, 0); // ortak: kazanç · satıcı: ortağa toplam komisyon
-  const totalRevenue = txns.reduce((sum, t) => sum + t.amount, 0); // satıcı cirosu (GMV)
-  const paidCommission = txns.filter((t) => t.status === "paid").reduce((sum, t) => sum + t.commission, 0);
-  const pendingCommission = txns.filter((t) => t.status !== "paid" && t.status !== "cancelled").reduce((sum, t) => sum + t.commission, 0);
+  // İPTAL EDİLEN SATIŞ HİÇBİR TOPLAMA GİRMEZ (kazanç, ciro, grafik, en çok kazandıran). Eskiden iptal
+  // edilen komisyon "Toplam kazanç"ta ve grafikte kalıyordu; ortak paneli ise düşüyordu (ekranlar çelişiyordu).
+  // "Tahsil edilecek / Ödenecek" = lib/commission-buckets.ts isOpenSale (iptal + anlaşmazlık + ödenmiş hariç).
+  // Tutarlar para birimine göre gruplanır (USD/EUR ilan ₺ toplamına karışmaz).
+  const counted = txns.filter(isCountedSale);
+  const sumGrouped = (rows: Txn[], pick: (t: Txn) => number) => moneyGrouped(rows.map((t) => ({ value: pick(t), currency: t.currency })));
+  const openTxns = counted.filter(isOpenSale);
+  const pendingLabel = sumGrouped(openTxns, (t) => t.commission);
 
   // Son 6 ayın gerçek metriği (satış tarihine göre gruplanır).
   const now = new Date();
   const CHART = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-    const v = txns
+    const v = counted
       .filter((t) => { const td = new Date(t.sortAt); return t.sortAt > 0 && td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth(); })
       .reduce((sum, t) => sum + metric(t), 0);
     return { m: TR_MONTHS[d.getMonth()], v };
@@ -108,7 +115,7 @@ function EarningsScreenInner() {
   const growth = prevMonthEarn > 0 ? Math.round(((monthEarn - prevMonthEarn) / prevMonthEarn) * 1000) / 10 : null;
   const hasChartData = CHART.some((c) => c.v > 0);
 
-  const topListings = [...txns].sort((a, b) => metric(b) - metric(a)).slice(0, 4);
+  const topListings = [...counted].sort((a, b) => metric(b) - metric(a)).slice(0, 4);
 
   function downloadReport() {
     // Web'de gerçek CSV indir; hareketleri dışa aktarır (ortak: komisyon · satıcı: satış).
@@ -149,6 +156,22 @@ function EarningsScreenInner() {
     : period === "quarter" ? new Date(now.getFullYear(), now.getMonth() - 2, 1).getTime()
     : new Date(now.getFullYear(), 0, 1).getTime();
   const periodTxns = txns.filter((t) => t.sortAt > 0 && t.sortAt >= periodStartMs);
+  // Dönem çipleri yalnız listeyi değil hemen yanındaki toplamları da süzer (eskiden çip altındaki
+  // kutular tüm zamanları gösteriyordu). "Açık" tutar dönemden bağımsızdır: borç borçtur.
+  const periodCounted = periodTxns.filter(isCountedSale);
+  const periodLabel = periods.find((p) => p.key === period)?.label ?? "";
+
+  function confirmReceived(t: Txn) {
+    const resolved = t.status === "disputed";
+    Alert.alert(
+      translateCopy(resolved ? "Anlaşmazlık çözüldü mü?" : "Ödemeyi aldın mı?", language),
+      `${moneyIn(t.commission, t.currency)} — ${translateCopy("Onaylarsan komisyon \"Ödendi\" olarak kapanır ve bu işlem geri alınamaz.", language)}`,
+      [
+        { text: translateCopy("Vazgeç", language), style: "cancel" },
+        { text: translateCopy("Evet, aldım", language), onPress: () => { void updateSaleStatus(t.id, "paid").then((ok) => showToast(translateCopy(ok ? "Komisyon ödendi olarak kapandı." : "İşlem kaydedilemedi. Bağlantını kontrol edip tekrar dene.", language), ok ? "success" : "info")); } }
+      ]
+    );
+  }
 
   // Dönem çipleri (iki düzende de aynı bileşen).
   const PeriodChips = (
@@ -156,7 +179,7 @@ function EarningsScreenInner() {
       {periods.map((p) => {
         const on = period === p.key;
         return (
-          <Pressable key={p.key} accessibilityRole="button" onPress={() => setPeriod(p.key)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Pressable key={p.key} accessibilityRole="button" onPress={() => setPeriod(p.key)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 40, paddingHorizontal: 14, paddingVertical: 8 }}>
             <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{p.label}</Text>
           </Pressable>
         );
@@ -167,15 +190,15 @@ function EarningsScreenInner() {
   if (isWideWeb) {
     const stats: Array<{ icon: keyof typeof MaterialCommunityIcons.glyphMap; tint: string; color: string; value: string; title: string; sub: string }> = isSeller
       ? [
-          { icon: "cash-register", tint: colors.successSoft, color: colors.success, value: money(totalRevenue), title: translateCopy("Toplam ciro", language), sub: translateCopy("İlanlarından yapılan satışlar", language) },
-          { icon: "handshake-outline", tint: colors.violetSoft, color: colors.violet, value: money(totalCommission), title: translateCopy("Ortağa komisyon", language), sub: translateCopy("Toplam ortak payı", language) },
-          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: money(paidCommission), title: translateCopy("Ödenen komisyon", language), sub: translateCopy("Ortaklara ödediğin", language) },
-          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: money(pendingCommission), title: translateCopy("Ödenecek komisyon", language), sub: translateCopy("Ortaklara borcun", language) }
+          { icon: "cash-register", tint: colors.successSoft, color: colors.success, value: sumGrouped(periodCounted, (t) => t.amount), title: translateCopy("Ciro", language), sub: `${periodLabel} · ${translateCopy("iptaller hariç", language)}` },
+          { icon: "handshake-outline", tint: colors.violetSoft, color: colors.violet, value: sumGrouped(periodCounted, (t) => t.commission), title: translateCopy("Ortağa komisyon", language), sub: periodLabel },
+          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), title: translateCopy("Ödenen komisyon", language), sub: `${periodLabel} · ${translateCopy("ortaklara ödediğin", language)}` },
+          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: pendingLabel, title: translateCopy("Ödenecek komisyon", language), sub: translateCopy("Şu an açık · anlaşmazlık hariç", language) }
         ]
       : [
-          { icon: "cash-multiple", tint: colors.successSoft, color: colors.success, value: money(totalCommission), title: translateCopy("Toplam kazanç", language), sub: translateCopy("Tüm dönemler", language) },
-          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: money(paidCommission), title: translateCopy("Tahsil edilen", language), sub: translateCopy("Satıcıdan aldıkların", language) },
-          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: money(pendingCommission), title: translateCopy("Tahsil edilecek", language), sub: translateCopy("Onaylı, henüz alınmadı", language) },
+          { icon: "cash-multiple", tint: colors.successSoft, color: colors.success, value: sumGrouped(periodCounted, (t) => t.commission), title: translateCopy("Kazanç", language), sub: `${periodLabel} · ${translateCopy("iptaller hariç", language)}` },
+          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), title: translateCopy("Tahsil edilen", language), sub: `${periodLabel} · ${translateCopy("satıcıdan aldıkların", language)}` },
+          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: pendingLabel, title: translateCopy("Tahsil edilecek", language), sub: translateCopy("Şu an açık · anlaşmazlık hariç", language) },
           { icon: "trending-up", tint: colors.violetSoft, color: colors.violet, value: money(monthEarn), title: translateCopy("Bu ay", language), sub: `${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}` }
         ];
 
@@ -194,7 +217,7 @@ function EarningsScreenInner() {
             {periods.map((p) => {
               const on = period === p.key;
               return (
-                <Pressable key={p.key} onPress={() => setPeriod(p.key)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8 }}>
+                <Pressable key={p.key} onPress={() => setPeriod(p.key)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 40, paddingHorizontal: 14, paddingVertical: 8 }}>
                   <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{p.label}</Text>
                 </Pressable>
               );
@@ -241,9 +264,9 @@ function EarningsScreenInner() {
             {/* Transactions */}
             <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, overflow: "hidden" }}>
               <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between", padding: 18 }}>
-                <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{translateCopy("Komisyon hareketleri", language)}</Text>
+                <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{translateCopy(isSeller ? "Satış hareketleri" : "Komisyon hareketleri", language)}</Text>
                 {txns.length ? (
-                  <Pressable onPress={downloadReport} style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
+                  <Pressable accessibilityRole="button" onPress={downloadReport} hitSlop={8} style={{ alignItems: "center", flexDirection: "row", gap: 5, minHeight: 40 }}>
                     <MaterialCommunityIcons name="download-outline" size={16} color={colors.primaryDark} />
                     <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Rapor indir", language)}</Text>
                   </Pressable>
@@ -257,7 +280,7 @@ function EarningsScreenInner() {
                 <Text style={{ color: colors.muted, flex: 1.3, fontSize: 11.5, fontWeight: "800", textAlign: "right" }}>{translateCopy("DURUM", language)}</Text>
               </View>
               {periodTxns.length === 0 ? (
-                <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", padding: 24, textAlign: "center" }}>{txns.length === 0 ? translateCopy("Henüz komisyon hareketin yok. Ortak satış tamamlandıkça burada listelenecek.", language) : translateCopy("Bu dönemde komisyon hareketin yok. Farklı bir dönem seç.", language)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", padding: 24, textAlign: "center" }}>{txns.length === 0 ? translateCopy(isSeller ? "Henüz satış hareketin yok. İlanlarından satış yapıldıkça burada listelenecek." : "Henüz komisyon hareketin yok. Ortak satış tamamlandıkça burada listelenecek.", language) : translateCopy(isSeller ? "Bu dönemde satış hareketin yok. Farklı bir dönem seç." : "Bu dönemde komisyon hareketin yok. Farklı bir dönem seç.", language)}</Text>
               ) : null}
               {periodTxns.map((t, idx) => {
                 const meta = STATUS_META[t.status];
@@ -273,8 +296,8 @@ function EarningsScreenInner() {
                         <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontSize: 13.5, fontWeight: "800" }}>{t.title}</Text>
                       </View>
                       <Text style={{ color: colors.muted, flex: 1.4, fontSize: 12.5, fontWeight: "600" }}>{t.date}</Text>
-                      <Text style={{ color: colors.muted, flex: 1.2, fontSize: 13, fontWeight: "700", textAlign: "right" }}>{money(t.amount)}</Text>
-                      <Text style={{ color: colors.ink, flex: 1.2, fontSize: 13.5, fontWeight: "900", textAlign: "right" }}>{money(t.commission)}</Text>
+                      <Text style={{ color: colors.muted, flex: 1.2, fontSize: 13, fontWeight: "700", textAlign: "right" }}>{moneyIn(t.amount, t.currency)}</Text>
+                      <Text style={{ color: colors.ink, flex: 1.2, fontSize: 13.5, fontWeight: "900", textAlign: "right" }}>{moneyIn(t.commission, t.currency)}</Text>
                       <View style={{ alignItems: "flex-end", flex: 1.3 }}>
                         <View style={{ backgroundColor: meta.tint, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
                           <Text style={{ color: meta.color, fontSize: 11, fontWeight: "900" }}>{translateCopy(meta.label, language)}</Text>
@@ -286,12 +309,12 @@ function EarningsScreenInner() {
                     ) : null}
                     {actionable ? (
                       <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end", paddingBottom: 12, paddingHorizontal: 18 }}>
-                        <Pressable onPress={() => updateSaleStatus(t.id, "paid")} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, flexDirection: "row", gap: 5, paddingHorizontal: 12, paddingVertical: 7 }}>
+                        <Pressable accessibilityRole="button" onPress={() => confirmReceived(t)} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, flexDirection: "row", gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 7 }}>
                           <MaterialCommunityIcons name="check-circle-outline" size={15} color={colors.primaryDark} />
                           <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{translateCopy(t.status === "disputed" ? "Çözüldü · Aldım" : "Ödemeyi Aldım", language)}</Text>
                         </Pressable>
                         {t.status !== "disputed" ? (
-                          <Pressable onPress={() => setDisputeSaleId(t.id)} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 12, paddingVertical: 7 }}>
+                          <Pressable accessibilityRole="button" onPress={() => setDisputeSaleId(t.id)} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 7 }}>
                             <MaterialCommunityIcons name="alert-outline" size={15} color={colors.muted} />
                             <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Sorun bildir", language)}</Text>
                           </Pressable>
@@ -308,7 +331,7 @@ function EarningsScreenInner() {
           <View style={{ gap: 16, width: 300 }}>
             <View style={{ backgroundColor: colors.primaryDark, borderRadius: 16, gap: 10, padding: 18 }}>
               <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "700" }}>{translateCopy(isSeller ? "Ödenecek komisyon" : "Tahsil edilecek komisyon", language)}</Text>
-              <Text style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "900" }}>{money(pendingCommission)}</Text>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "900" }}>{pendingLabel}</Text>
               <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: "600" }}>{translateCopy(isSeller ? "Onaylanan satışlar için ortaklara ödeyeceğin komisyon. Doğrudan anlaştığınız kanaldan ödersin." : "Onaylanan satışların komisyonu. Tutarı satıcıdan doğrudan tahsil edersin.", language)}</Text>
               <Link href="/messages" asChild>
                 <Pressable style={{ alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 10, flexDirection: "row", gap: 7, justifyContent: "center", marginTop: 4, paddingVertical: 11 }}>
@@ -334,7 +357,7 @@ function EarningsScreenInner() {
                   <Text style={{ color: colors.subtle, fontSize: 14, fontWeight: "900", width: 16 }}>{i + 1}</Text>
                   {t.image ? <Image source={{ uri: t.image }} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 8, height: 34, width: 34 }} /> : <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, height: 34, justifyContent: "center", width: 34 }}><MaterialCommunityIcons name="tag-outline" size={16} color={colors.primaryDark} /></View>}
                   <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontSize: 12.5, fontWeight: "700" }}>{t.title}</Text>
-                  <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{money(metric(t))}</Text>
+                  <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{moneyIn(metric(t), t.currency)}</Text>
                 </View>
               ))}
             </View>
@@ -360,7 +383,7 @@ function EarningsScreenInner() {
       {txns.length > 0 ? (
         <View style={{ backgroundColor: colors.primaryDark, borderRadius: 16, gap: 7, padding: 16 }}>
           <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "700" }}>{translateCopy(isSeller ? "Ödenecek komisyon" : "Tahsil edilecek komisyon", language)}</Text>
-          <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "900" }}>{money(pendingCommission)}</Text>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "900" }}>{pendingLabel}</Text>
           <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{translateCopy(isSeller ? "Onaylanan satışlar için ortaklara ödeyeceğin komisyon." : "Onaylanan satışların komisyonu; satıcıdan doğrudan tahsil edersin.", language)}</Text>
           <Link href="/messages" asChild>
             <Pressable style={{ alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 10, flexDirection: "row", gap: 7, justifyContent: "center", marginTop: 3, paddingVertical: 10 }}>
@@ -375,15 +398,15 @@ function EarningsScreenInner() {
       <View style={{ flexDirection: "row", gap: 8 }}>
         {isSeller ? (
           <>
-            <MiniStat icon="cash-register" tint={colors.successSoft} color={colors.success} label={translateCopy("Ciro", language)} value={money(totalRevenue)} />
-            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Ödenecek", language)} value={money(pendingCommission)} />
-            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={translateCopy("Ödenen", language)} value={money(paidCommission)} />
+            <MiniStat icon="cash-register" tint={colors.successSoft} color={colors.success} label={`${translateCopy("Ciro", language)} · ${periodLabel}`} value={sumGrouped(periodCounted, (t) => t.amount)} />
+            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Şu an ödenecek", language)} value={pendingLabel} />
+            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={`${translateCopy("Ödenen", language)} · ${periodLabel}`} value={sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission)} />
           </>
         ) : (
           <>
-            <MiniStat icon="cash-multiple" tint={colors.successSoft} color={colors.success} label={translateCopy("Toplam", language)} value={money(totalCommission)} />
-            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Tahsil edilecek", language)} value={money(pendingCommission)} />
-            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={translateCopy("Tahsil edilen", language)} value={money(paidCommission)} />
+            <MiniStat icon="cash-multiple" tint={colors.successSoft} color={colors.success} label={`${translateCopy("Kazanç", language)} · ${periodLabel}`} value={sumGrouped(periodCounted, (t) => t.commission)} />
+            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Şu an açık", language)} value={pendingLabel} />
+            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={`${translateCopy("Tahsil edilen", language)} · ${periodLabel}`} value={sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission)} />
           </>
         )}
       </View>
@@ -401,7 +424,7 @@ function EarningsScreenInner() {
       {/* CSV dışa aktarım: HER İKİ ROL (eskiden mobilde yalnız satıcıya açıktı; downloadReport
           zaten ortak dosyasını da üretiyordu → ortak mobilde raporunu indiremiyordu). */}
       {txns.length > 0 && Platform.OS === "web" ? (
-        <Pressable onPress={downloadReport} style={{ alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 5 }}>
+        <Pressable accessibilityRole="button" onPress={downloadReport} hitSlop={8} style={{ alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 5, minHeight: 40 }}>
           <MaterialCommunityIcons name="download-outline" size={16} color={colors.primaryDark} />
           <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy(isSeller ? "Satış raporu indir (CSV)" : "Rapor indir (CSV)", language)}</Text>
         </Pressable>
@@ -416,7 +439,7 @@ function EarningsScreenInner() {
               <Text style={{ color: colors.subtle, fontSize: 13, fontWeight: "900", width: 14 }}>{i + 1}</Text>
               {t.image ? <Image source={{ uri: t.image }} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 8, height: 32, width: 32 }} /> : <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, height: 32, justifyContent: "center", width: 32 }}><MaterialCommunityIcons name="tag-outline" size={15} color={colors.primaryDark} /></View>}
               <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontSize: 12.5, fontWeight: "700", minWidth: 0 }}>{t.title}</Text>
-              <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{money(metric(t))}</Text>
+              <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{moneyIn(metric(t), t.currency)}</Text>
             </View>
           ))}
         </View>
@@ -434,8 +457,8 @@ function EarningsScreenInner() {
                 <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{t.date}</Text>
               </View>
               <View style={{ alignItems: "flex-end", gap: 4 }}>
-                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{money(isSeller ? t.amount : t.commission)}</Text>
-                {isSeller ? <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{translateCopy("ortağa", language)} {money(t.commission)}</Text> : null}
+                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{moneyIn(isSeller ? t.amount : t.commission, t.currency)}</Text>
+                {isSeller ? <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{translateCopy("ortağa", language)} {moneyIn(t.commission, t.currency)}</Text> : null}
                 <View style={{ backgroundColor: meta.tint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: meta.color, fontSize: 10.5, fontWeight: "900" }}>{translateCopy(meta.label, language)}</Text></View>
               </View>
             </View>
@@ -448,7 +471,7 @@ function EarningsScreenInner() {
             {!isSeller && (t.status === "seller_paid" || t.status === "disputed") ? (
               <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <PrimaryButton tone="soft" onPress={() => updateSaleStatus(t.id, "paid")}>
+                  <PrimaryButton tone="soft" onPress={() => confirmReceived(t)}>
                     {t.status === "disputed" ? translateCopy("Çözüldü · Aldım", language) : translateCopy("Ödemeyi Aldım", language)}
                   </PrimaryButton>
                 </View>

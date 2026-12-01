@@ -12,10 +12,19 @@ import { supabase } from "@/lib/supabase";
 import { fetchListingsByIds, fetchPublicProfiles } from "@/lib/supabase-data";
 import { mapOffer, offerSellerRespondLive, offerBuyerActionLive } from "@/lib/live-service";
 import { moneyIn } from "@/lib/format";
+import { shortDate } from "@/lib/locale";
 import { parseTrPrice } from "@/lib/validation";
 import { Alert } from "@/lib/alert";
 import type { Listing, Offer, User } from "@/lib/types";
 import { MobileBottomNav, MobileButton, MobileCard, MobileChip, MobileField, MobileScreen, mobile, ms } from "./ui";
+
+/** "05 Ara · 14:32" — toLocaleString("tr-TR") Android/Hermes'te çağrı başına ~2 ms (liste donması). */
+function offerStamp(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${shortDate(d)} ${d.getFullYear()} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 
 const labels: Record<Offer["status"],string> = { pending:"Yanıt Bekliyor", countered:"Karşı Teklif", accepted:"Kabul Edildi", rejected:"Reddedildi", withdrawn:"Geri Çekildi" };
 export function MobileOffers() {
@@ -42,7 +51,7 @@ function Offers() {
     if(lock.current)return;
     if(action==="countered"&&(!/^[\d.,\s]+$/.test(counter)||parseTrPrice(counter)<=0)){setError("Pozitif ve geçerli bir karşı teklif tutarı gir.");return;}
     lock.current=true;setBusy(true);setError("");
-    try{const ok=incoming?await offerSellerRespondLive(o.id,action as "accepted"|"rejected"|"countered",action==="countered"?parseTrPrice(counter):undefined):await offerBuyerActionLive(o.id,action as "withdrawn"|"accept_counter"|"reject_counter");if(!ok)throw Error();setCounterId(null);setCounter("");await load();void store.refreshUserData();}catch{setError("Teklif işlemi kaydedilemedi. Güncel durumu yenileyerek tekrar dene.");}finally{lock.current=false;setBusy(false);}
+    try{const ok=incoming?await offerSellerRespondLive(o.id,action as "accepted"|"rejected"|"countered",action==="countered"?parseTrPrice(counter):undefined):await offerBuyerActionLive(o.id,action as "withdrawn"|"accept_counter"|"reject_counter");if(!ok)throw Error();setCounterId(null);setCounter("");/* Yalnız işlenen teklifi tazele: tüm listeyi baştan yüklemek "Diğer Teklifleri Göster" ile açılan sayfaları siliyordu. */const{data:fresh}=await supabase!.from("offers").select("*").eq("id",o.id).maybeSingle();if(fresh)setRows(old=>old.map(x=>x.id===o.id?mapOffer(fresh):x));else await load();void store.refreshUserData();}catch{setError("Teklif işlemi kaydedilemedi. Güncel durumu yenileyerek tekrar dene.");}finally{lock.current=false;setBusy(false);}
   }
   async function more(){if(moreLock.current)return;moreLock.current=true;try{await load(rows.length);}finally{moreLock.current=false;}}
   return <MobileScreen title="Pazarlık Teklifleri" bottom={<MobileBottomNav/>}>
@@ -52,13 +61,14 @@ function Offers() {
     <Text accessibilityLiveRegion="polite" style={[ms.muted,{marginBottom:10}]}>{loading?"Yükleniyor…":`${total} teklif`}</Text>
     {!!error&&<MobileCard><Text accessibilityRole="alert" style={ms.error}>{error}</Text><MobileButton secondary disabled={busy} onPress={()=>setRetry(v=>v+1)}>Teklifleri Yenile</MobileButton></MobileCard>}
     {rows.map(o=>{const l=listings.get(o.listingId),person=users.get(incoming?o.buyerId:o.sellerId),value=o.status==="countered"?o.counterAmount??o.amount:o.amount,price=(n:number)=>l?moneyIn(n,l.currency):n.toLocaleString("tr-TR");return <MobileCard key={o.id}>
-      <View style={ms.row}><UserAvatar uri={person?.avatar} size={42}/><View style={{flex:1,gap:4}}><Text style={ms.section}>{person?.name||(incoming?"Alıcı Profili":"Satıcı Profili")}</Text><Text style={ms.muted}>{new Date(o.createdAt).toLocaleString("tr-TR")}</Text></View><Text style={{color:mobile.teal,fontSize:11}}>{labels[o.status]}</Text></View>
+      <View style={ms.row}><UserAvatar uri={person?.avatar} size={42}/><View style={{flex:1,gap:4}}><Text style={ms.section}>{person?.name||(incoming?"Alıcı Profili":"Satıcı Profili")}</Text><Text style={ms.muted}>{offerStamp(o.createdAt)}</Text></View><Text style={{color:mobile.teal,fontSize:11}}>{labels[o.status]}</Text></View>
       <View style={ms.row}><SafeRemoteImage uri={l?.imageUrl||l?.image} style={{width:64,height:60,borderRadius:9}}/><View style={{flex:1,gap:5}}><Text style={ms.section}>{l ? displayListingTitle(l.title) : "İlan Bilgisi Kullanılamıyor"}</Text><Text style={{fontSize:22,fontWeight:"800",color:mobile.teal}}>{price(value)}</Text>{o.status==="countered"&&<Text style={ms.muted}>İlk teklif: {price(o.amount)}</Text>}{!l&&<Text style={ms.muted}>Para birimi ve ilan bilgilerini detaydan kontrol et.</Text>}</View></View>
       {o.note&&<Text style={ms.muted}>{o.note}</Text>}
       {incoming&&o.status==="pending"&&<><View style={ms.row}><MobileButton secondary disabled={busy} style={{flex:1}} onPress={()=>void act(o,"rejected")}>Reddet</MobileButton><MobileButton disabled={busy} style={{flex:1}} onPress={()=>Alert.alert("Teklifi Kabul Et","Alıcının teklifini kabul etmek istiyor musun?",[{text:"Vazgeç",style:"cancel"},{text:"Kabul Et",onPress:()=>void act(o,"accepted")}])}>Kabul Et</MobileButton></View><MobileButton secondary disabled={busy} onPress={()=>{setCounterId(o.id);setCounter("");}}>Karşı Teklif Ver</MobileButton></>}
       {counterId===o.id&&o.status==="pending"&&<View style={{gap:10}}><MobileField label="Karşı Teklif Tutarı" numeric value={counter} onChange={setCounter}/><MobileButton disabled={busy} onPress={()=>void act(o,"countered")}>Karşı Teklifi Gönder</MobileButton><MobileButton secondary disabled={busy} onPress={()=>setCounterId(null)}>Vazgeç</MobileButton></View>}
       {!incoming&&o.status==="countered"&&<View style={ms.row}><MobileButton secondary disabled={busy} style={{flex:1}} onPress={()=>void act(o,"reject_counter")}>Karşı Teklifi Reddet</MobileButton><MobileButton disabled={busy} style={{flex:1}} onPress={()=>Alert.alert("Karşı Teklifi Kabul Et",`${price(value)} tutarındaki karşı teklif kabul edilsin mi?`,[{text:"Vazgeç",style:"cancel"},{text:"Kabul Et",onPress:()=>void act(o,"accept_counter")}])}>Kabul Et</MobileButton></View>}
       {!incoming&&["pending","countered"].includes(o.status)&&<MobileButton secondary disabled={busy} onPress={()=>Alert.alert("Teklifi Geri Çek","Gönderdiğin teklif geri çekilsin mi?",[{text:"Vazgeç",style:"cancel"},{text:"Geri Çek",onPress:()=>void act(o,"withdrawn")}])}>Teklifi Geri Çek</MobileButton>}
+      {o.status==="accepted"&&<MobileButton icon="message-text-outline" onPress={()=>{/* Otomatik mesaj YOK: sohbet boş açılır, mesajı kullanıcı yazar. */const c=store.startConversation(o.listingId,incoming?o.buyerId:o.sellerId,"",l);if(c)router.push(`/chat/${c.id}`as never);else setError("Sohbet başlatılamadı. İlanın veya hesabın durumunu kontrol et.");}}>{incoming?"Alıcıyla Mesajlaş":"Satıcıyla Mesajlaş"}</MobileButton>}
       <MobileButton secondary onPress={()=>router.push(`/listing/${o.listingId}`as never)}>İlanı Gör</MobileButton>
     </MobileCard>;})}
     {!loading&&!error&&!rows.length&&<MobileCard><Text style={ms.muted}>Bu görünümde teklif bulunmuyor.</Text></MobileCard>}{rows.length<total&&!loading&&<MobileButton secondary disabled={busy} onPress={()=>void more()}>Diğer Teklifleri Göster</MobileButton>}

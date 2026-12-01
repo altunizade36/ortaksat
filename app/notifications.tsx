@@ -21,6 +21,7 @@ import { useIsWideWeb, useMounted } from "@/lib/layout";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import type { NotificationMeta, NotificationType } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
+import { useNotificationPaging } from "@/lib/use-notification-paging";
 
 const typeIcons: Record<NotificationType, keyof typeof MaterialCommunityIcons.glyphMap> = {
   application: "account-plus",
@@ -92,6 +93,16 @@ function NotificationsScreenInner() {
   const hrefForMeta = (meta?: NotificationMeta, type?: NotificationType): Href | null => targetFor(meta, type)?.href as Href || null;
   const myNotifications = notifications.filter((notification) => notification.userId === currentUser.id);
   const unreadCount = myNotifications.filter((notification) => !notification.read).length;
+  // Sayfalama + sunucudaki gerçek toplam/okunmamış (hesap özeti yalnız son 200 bildirimi getirir).
+  const paging = useNotificationPaging(currentUser.id, myNotifications);
+  const olderButton = paging.hasMore || paging.moreError ? (
+    <View style={{ alignItems: "center", paddingVertical: 12 }}>
+      <Pressable accessibilityRole="button" disabled={paging.loadingMore} onPress={() => void paging.loadMore()} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 42, paddingHorizontal: 18 }}>
+        <MaterialCommunityIcons name={paging.moreError ? "refresh" : "history"} size={16} color={colors.primaryDark} />
+        <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{paging.loadingMore ? translateCopy("Yükleniyor…", language) : paging.moreError ? translateCopy("Yüklenemedi · Tekrar dene", language) : translateCopy("Daha eski bildirimler", language)}</Text>
+      </Pressable>
+    </View>
+  ) : null;
 
   const [tab, setTab] = useState<"all" | "unread" | NotificationType>("all");
   const [readingAll, setReadingAll] = useState(false);
@@ -151,7 +162,9 @@ function NotificationsScreenInner() {
   }, [currentUser.id, currentUser.preferences, savePreferences]);
   // Kapatılan tür artık ÜRETİLMEZ; daha önce gelmiş olanlar listede kalır (eskiden gizleniyordu →
   // başlıktaki okunmamış rozeti görünmeyen satırları sayıyor ve hiç temizlenemiyordu).
-  const visibleNotifications = myNotifications;
+  // Telefon görünümü de masaüstü/uygulama gibi tür + okunmamış süzgecini kullanır (eskiden süzgeç yoktu).
+  const visibleNotifications = myNotifications.filter((n) => tab === "all" ? true : tab === "unread" ? !n.read : n.type === tab);
+  const presentTypes = (Object.keys(typeMeta) as NotificationType[]).filter((tp) => myNotifications.some((n) => n.type === tp));
   // Kanal tercihleri (uygulama-içi/e-posta aktif; SMS/WhatsApp yakında) — hem
   // masaüstü hem mobil kullanır (eskiden yalnız masaüstünde render ediliyordu).
   const prefRows: Array<{ key: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; sub: string; available: boolean }> = [
@@ -290,6 +303,7 @@ function NotificationsScreenInner() {
                 </View>
               );
             })}
+            {olderButton}
           </View>
 
           {/* Sidebar */}
@@ -298,11 +312,11 @@ function NotificationsScreenInner() {
               <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>{translateCopy("Özet", language)}</Text>
               <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
                 <View style={{ alignItems: "center", backgroundColor: colors.accentSoft, borderRadius: 12, flex: 1, paddingVertical: 12 }}>
-                  <Text style={{ color: colors.accent, fontSize: 22, fontWeight: "900" }}>{totalUnread}</Text>
+                  <Text style={{ color: colors.accent, fontSize: 22, fontWeight: "900" }}>{paging.unread}</Text>
                   <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "700" }}>{translateCopy("Okunmamış", language)}</Text>
                 </View>
                 <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderRadius: 12, flex: 1, paddingVertical: 12 }}>
-                  <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{all.length}</Text>
+                  <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{paging.total}</Text>
                   <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "700" }}>{translateCopy("Toplam", language)}</Text>
                 </View>
               </View>
@@ -400,8 +414,8 @@ function NotificationsScreenInner() {
         </View>
         <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
           <PrimaryButton tone="secondary" disabled={refreshing} onPress={() => void onRefresh()}>{translateCopy(refreshing ? "Yenileniyor…" : "Bildirimleri Yenile", language)}</PrimaryButton>
-          <StatusPill label={`${unreadCount} ${translateCopy("okunmamış", language)}`} tone={unreadCount ? "warning" : "success"} />
-          <StatusPill label={`${myNotifications.length} ${translateCopy("toplam", language)}`} />
+          <StatusPill label={`${paging.unread} ${translateCopy("okunmamış", language)}`} tone={paging.unread ? "warning" : "success"} />
+          <StatusPill label={`${paging.total} ${translateCopy("toplam", language)}`} />
           {/* Mobilde "tümünü okundu işaretle" YOKTU (yalnız masaüstünde) → kullanıcı okunmamış
               rozetini temizlemek için tek tek açmak zorundaydı. Masaüstü davranışıyla parite. */}
           {unreadCount > 0 ? (
@@ -416,6 +430,18 @@ function NotificationsScreenInner() {
       {/* Sıra: önce bildirim listesi, sonra ayar kartları. Eskiden telefonda bildirimler iki ayar
           kartının (16 satır) ALTINDA kalıyor, "Son bildirimler" başlığı da listesinden kopuk duruyordu. */}
       <SectionTitle title={translateCopy("Son bildirimler", language)} action={`${visibleNotifications.length}`} />
+      {myNotifications.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 7, paddingRight: 8 }}>
+          {([["all", translateCopy("Tümü", language)], ["unread", translateCopy("Okunmamış", language)], ...presentTypes.map((tp) => [tp, translateCopy(typeMeta[tp].label, language)])] as Array<[typeof tab, string]>).map(([key, label]) => {
+            const on = tab === key;
+            return (
+              <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setTab(key)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 38, paddingHorizontal: 14 }}>
+                <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
 
       {visibleNotifications.length === 0 ? <EmptyState title={translateCopy("Bildirim yok", language)} body={translateCopy("Yeni ortaklık, talep, satış ve ödeme hareketleri burada görünecek.", language)} action={{ label: translateCopy("Ürünleri keşfet", language), href: "/explore", icon: "compass-outline" }} mascot="mobile" /> : null}
 
@@ -464,6 +490,7 @@ function NotificationsScreenInner() {
           </Pressable>
         );
       })}
+      {olderButton}
 
       {/* Bildirim kanalları (mobil) — push/e-posta aç-kapa; eskiden yalnız masaüstündeydi. */}
       <Card>

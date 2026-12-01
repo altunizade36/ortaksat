@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@/components/icons";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 
 import { AuthRequired } from "@/components/auth-gate";
@@ -21,7 +21,7 @@ import { useStore } from "@/lib/use-store";
 
 export default function FollowingScreen() {
   const { language } = useLanguage();
-  const { isAuthenticated, authReady } = useStore();
+  const { isAuthenticated, authReady, accountLoaded } = useStore();
   const mounted = useMounted();
   if (!mounted) return <ScreenSkeleton />;
   if (!authReady) return <ScreenSkeleton />; // oturum geri-yüklenene kadar bekle (auth-flash önle)
@@ -33,6 +33,8 @@ export default function FollowingScreen() {
       />
     );
   }
+  // Hesap verisi (takip listesi) gelmeden "Takip listen boş" yanlış boş durumu gösterilmesin.
+  if (!accountLoaded) return <ScreenSkeleton />;
   return <FollowingInner />;
 }
 
@@ -52,23 +54,31 @@ function FollowingInner() {
   const [feed, setFeed] = useState<Listing[]>([]);
   const [feedUsers, setFeedUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  // Zaten çekilmiş satıcılar: "Takibi bırak" listeyi yalnız küçültür → yeniden çekip TÜM ızgarayı
+  // iskelete çevirmeye gerek yok (eskiden her takip bırakışta sayfa titriyordu). Yalnız yeni satıcı çekilir.
+  const fetchedFor = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    if (followedSellerIds.length === 0) { setFeed([]); setLoading(false); return; }
+    if (followedSellerIds.length === 0) { setLoading(false); setFailed(false); return; }
+    const known = fetchedFor.current;
+    if (known && retryTick === 0 && followedSellerIds.every((id) => known.has(id))) return;
+    if (!known) setLoading(true); // iskelet yalnız ilk yüklemede
+    setFailed(false);
     void fetchListingsBySellers(followedSellerIds).then((res) => {
       if (!alive) return;
-      if (res) { setFeed(res.listings); setFeedUsers(res.users); }
-      setLoading(false);
-    });
+      if (res) { setFeed(res.listings); setFeedUsers(res.users); fetchedFor.current = new Set(followedSellerIds); }
+      else setFailed(true);
+    }).catch(() => { if (alive) setFailed(true); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [followedSellerIds]);
+  }, [followedSellerIds, retryTick]);
 
   // Sunucu + bellek birleşimi (tekilleştir), yalnız aktif, en yeni önce.
   const byId = new Map<string, Listing>();
   for (const l of listings) if (followedSellerIds.includes(l.ownerId) && l.status === "active") byId.set(l.id, l);
-  for (const l of feed) byId.set(l.id, l);
+  for (const l of feed) if (followedSellerIds.includes(l.ownerId)) byId.set(l.id, l);
   const items = Array.from(byId.values()).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   const resolveOwner = (ownerId: string) => findUser(ownerId) ?? feedUsers.find((u) => u.id === ownerId);
 
@@ -140,6 +150,13 @@ function FollowingInner() {
             <View style={{ alignItems: "center", marginTop: 2 }}>
               <PrimaryButton tone="secondary" icon="compass-outline" onPress={() => router.push("/explore")}>{translateCopy("Satıcıları keşfet", language)}</PrimaryButton>
             </View>
+          </View>
+        ) : failed && items.length === 0 ? (
+          <View style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, gap: 12, paddingHorizontal: 20, paddingVertical: 28 }}>
+            <MaterialCommunityIcons name="wifi-off" size={28} color={colors.muted} />
+            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "900", textAlign: "center" }}>{translateCopy("İlanlar yüklenemedi", language)}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", textAlign: "center" }}>{translateCopy("Bağlantını kontrol edip tekrar dene.", language)}</Text>
+            <PrimaryButton tone="secondary" icon="refresh" onPress={() => setRetryTick((t) => t + 1)}>{translateCopy("Tekrar dene", language)}</PrimaryButton>
           </View>
         ) : items.length === 0 ? (
           <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, gap: 12, paddingHorizontal: 20, paddingVertical: 30 }}>
