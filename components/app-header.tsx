@@ -1,7 +1,7 @@
 import { UserAvatar } from "@/components/user-avatar";
 import { MaterialCommunityIcons } from "@/components/icons";
 import { Link, usePathname, useRouter, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -277,6 +277,27 @@ function DesktopActions() {
 
 type AccountItem = { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; href: Href; tint?: string; color?: string; badge?: number };
 
+// Hesap menüsü satırı. `Link asChild` + FONKSİYON biçimli `style` web'de bağlantı öğesine düşerken
+// stil kayboluyordu (bkz. PressLink): satır dolgusu sıfırlanıp simge kutuları sol kenara yapışıyor,
+// alt alta birleşip tek mavi şerit gibi görünüyordu. Durum burada tutulur, stil SABİT nesnedir.
+function AccountMenuRow({ href, onPress, children }: { href: Href; onPress: () => void; children: ReactNode }) {
+  const [active, setActive] = useState(false);
+  return (
+    <Link href={href} asChild>
+      <Pressable
+        onPress={onPress}
+        onHoverIn={() => setActive(true)}
+        onHoverOut={() => setActive(false)}
+        onPressIn={() => setActive(true)}
+        onPressOut={() => setActive(false)}
+        style={{ backgroundColor: active ? colors.surfaceAlt : "transparent", paddingHorizontal: 14, paddingVertical: 8 }}
+      >
+        {children}
+      </Pressable>
+    </Link>
+  );
+}
+
 function AccountMenu() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -368,14 +389,7 @@ function AccountMenu() {
                   {translateCopy(group.title, language)}
                 </Text>
                 {group.items.map((item) => (
-                  <Link key={item.label} href={item.href} asChild>
-                    <Pressable
-                      onPress={() => setOpen(false)}
-                      style={(st) => {
-                        const s = st as { pressed: boolean; hovered?: boolean };
-                        return { backgroundColor: s.hovered || s.pressed ? colors.surfaceAlt : "transparent", paddingHorizontal: 13, paddingVertical: 9 };
-                      }}
-                    >
+                  <AccountMenuRow key={item.label} href={item.href} onPress={() => setOpen(false)}>
                       <View style={{ alignItems: "center", flexDirection: "row", gap: 11 }}>
                         <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, height: 30, justifyContent: "center", width: 30 }}>
                           <MaterialCommunityIcons name={item.icon} size={16} color={colors.primaryDark} />
@@ -387,8 +401,7 @@ function AccountMenu() {
                           </View>
                         ) : null}
                       </View>
-                    </Pressable>
-                  </Link>
+                  </AccountMenuRow>
                 ))}
               </View>
             ))}
