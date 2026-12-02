@@ -2963,6 +2963,18 @@ formSchemas.karavan = derive("karavan", "Karavan bilgileri", formSchemas.vasitaG
 ]);
 // Çekme karavan / kamp römorkunun motoru yok → motorla ilgili devralınan alanlar karavanda zorunlu DEĞİL.
 formSchemas.karavan.fields = formSchemas.karavan.fields.map((f) => (["fuel", "gear", "km", "enginePower"].includes(f.key) ? { ...f, required: false } : f));
+// Traktör: Sahibinden'de standart olan alanlar (durum, vites, PTO, hidrolik, ön yükleyici, lastik, ruhsat, garanti).
+formSchemas.traktor = derive("traktor", formSchemas.traktor.title, formSchemas.traktor.fields, [
+  { key: "condition", label: "Araç durumu", type: "select", required: true, options: ["Sıfır", "İkinci El"], group: "Traktör Bilgileri" },
+  { key: "gearType", label: "Vites tipi", type: "select", options: ["Mekanik", "Senkromeç", "Powershift", "Kademesiz (CVT)"], group: "Traktör Bilgileri" },
+  { key: "gearCount", label: "Vites sayısı", type: "text", placeholder: "ör. 12 ileri + 12 geri", group: "Traktör Bilgileri" },
+  { key: "pto", label: "Kuyruk mili (PTO)", type: "select", options: ["540", "540 / 1000", "540 / 540E", "Yok"], group: "Traktör Bilgileri" },
+  { key: "hydraulicOutlets", label: "Hidrolik çıkış sayısı", type: "select", options: ["1", "2", "3", "4 ve üzeri"], group: "Traktör Bilgileri" },
+  { key: "frontLoader", label: "Ön yükleyici (kepçe) var mı?", type: "select", options: ["Var", "Yok"], group: "Ekipman & Durum" },
+  { key: "tireCondition", label: "Lastik durumu", type: "select", options: ["Yeni", "%75 ve üzeri", "%50 civarı", "Değişmesi gerekiyor"], group: "Ekipman & Durum" },
+  { key: "registered", label: "Ruhsat / plaka", type: "select", options: ["Ruhsatlı ve plakalı", "Ruhsatlı, plakasız", "Ruhsatsız"], group: "Ekipman & Durum" },
+  { ...F.garanti, group: "Ekipman & Durum" },
+]);
 formSchemas.engelliArac = derive("engelliArac", "Engelli plakalı araç bilgileri", formSchemas.otomobil.fields, [
   { key: "disabilityRate", label: "Engellilik oranı (alım belgesi)", type: "select", options: ["%40–89", "%90 ve üzeri"], group: "Engelli Aracı" },
   { key: "otvStatus", label: "ÖTV durumu", type: "select", required: true, options: ["ÖTV muafiyetiyle alındı", "ÖTV ödenerek alındı"], group: "Engelli Aracı" },
