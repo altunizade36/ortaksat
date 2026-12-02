@@ -1,0 +1,127 @@
+import { test, expect, devices, type Page } from "@playwright/test";
+import { createConfirmedUser, uniqueEmail, resetAuthRateLimits, runSql } from "./helpers/supabase-admin";
+
+/**
+ * MESAJLAŞMA GÜÇLENDİRME (2026-12-03): yanıtla · geri al · sessize al (sunucuda) · bildirim sil.
+ * Telefon (dokunmatik, uzun bas) ve masaüstü (üzerine gel düğmeleri) ayrı ayrı denenir.
+ */
+const PW = "GucluSifre123!";
+const one = async <T,>(sql: string): Promise<T | undefined> => (await runSql<T[]>(sql))[0];
+
+async function login(page: Page, email: string) {
+  await resetAuthRateLimits();
+  await page.goto("/auth", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1500);
+  await page.getByPlaceholder(/eposta|@/i).first().fill(email);
+  await page.getByPlaceholder(/şifre/i).first().fill(PW);
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
+  await page.waitForTimeout(5500);
+}
+
+async function seed(tag: string) {
+  const sellerId = await createConfirmedUser(uniqueEmail(`${tag}seller`), PW, "E2E Yanit Satici");
+  const buyerEmail = uniqueEmail(`${tag}buyer`);
+  const buyerId = await createConfirmedUser(buyerEmail, PW, "E2E Yanit Alici");
+  const l = await one<{ id: string }>(`insert into listings
+    (id, owner_id, title, slug, location, description, category, price, commission_type, commission_value, status, stock_count, demo, partnership_mode)
+    values (gen_random_uuid(), '${sellerId}', 'E2E YANIT URUNU', 'e2e-reply-' || substr(md5(random()::text),1,8), 'İstanbul',
+            'Yanıtla ve geri al testi için yeterince uzun bir ürün açıklaması.', 'Cep Telefonu', 30000, 'rate', 10, 'active', 5, false, 'open')
+    returning id`);
+  const c = await one<{ id: string }>(`insert into conversations (id, listing_id, seller_id, buyer_id, participant_ids, status)
+    values (gen_random_uuid(), '${l!.id}', '${sellerId}', '${buyerId}', array['${sellerId}','${buyerId}']::uuid[], 'open') returning id`);
+  const m = await one<{ id: string }>(`insert into messages (id, conversation_id, listing_id, sender_id, receiver_id, body)
+    values (gen_random_uuid(), '${c!.id}', '${l!.id}', '${sellerId}', '${buyerId}', 'Ürün hâlâ satışta, kargo ücretsiz.') returning id`);
+  return { buyerEmail, buyerId, conversationId: c!.id, sellerMessageId: m!.id };
+}
+
+async function longPress(page: Page, text: string) {
+  const el = page.getByText(text, { exact: true }).last();
+  await el.scrollIntoViewIfNeeded();
+  const box = (await el.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+}
+
+test("telefon: yanıtla, geri al, sessize al, bildirim sil", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("rplm");
+  const ctx = await browser.newContext({ viewport: devices["iPhone 13"].viewport, locale: "tr-TR", isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  page.on("dialog", (d) => d.accept().catch(() => {}));
+  await login(page, s.buyerEmail);
+  await page.goto(`/chat/${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Ürün hâlâ satışta, kargo ücretsiz.")).toBeVisible({ timeout: 30_000 });
+
+  // Yanıtla
+  await longPress(page, "Ürün hâlâ satışta, kargo ücretsiz.");
+  await page.getByRole("button", { name: "Yanıtla" }).last().click();
+  await expect(page.getByTestId("reply-bar")).toBeVisible();
+  const box = page.getByTestId("message-composer").last();
+  await box.fill("Harika, yarın alabilir miyim?");
+  await page.getByRole("button", { name: "Gönder" }).last().click();
+  await expect.poll(async () => (await one<{ r: string | null }>(`select reply_to_id::text as r from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' order by created_at desc limit 1`))?.r, { timeout: 20_000 }).toBe(s.sellerMessageId);
+  await expect(page.getByTestId("reply-bar")).toHaveCount(0);
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/telefon-yanit.png" });
+
+  // Geri al
+  await longPress(page, "Harika, yarın alabilir miyim?");
+  await page.getByRole("button", { name: "Geri al" }).last().click();
+  await page.getByRole("button", { name: "Evet, herkesten geri al" }).last().click();
+  await expect(page.getByText("Bu mesajı geri aldın")).toBeVisible({ timeout: 15_000 });
+  const gone = await one<{ d: boolean; b: string }>(`select deleted_at is not null as d, body as b from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' order by created_at desc limit 1`);
+  expect(gone?.d).toBe(true);
+  expect(gone?.b).toBe("");
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/telefon-geri-al.png" });
+
+  // Sessize al (sunucuda)
+  await page.getByRole("button", { name: "Sohbet seçenekleri" }).first().click();
+  await page.getByTestId("chat-mute").click();
+  await expect.poll(async () => (await one<{ m: boolean }>(`select muted as m from conversation_prefs where user_id='${s.buyerId}' and conversation_id='${s.conversationId}'`))?.m, { timeout: 15_000 }).toBe(true);
+
+  // Bildirim sil: satıcı mesajı alıcıya "Yeni mesaj" bildirimi yazdı (okunmuş olabilir).
+  const before = Number((await one<{ n: number }>(`select count(*)::int n from notifications where user_id='${s.buyerId}'`))?.n ?? 0);
+  expect(before).toBeGreaterThan(0);
+  await page.goto("/notifications", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(5000);
+  await page.getByTestId("notif-delete").first().click();
+  await expect.poll(async () => Number((await one<{ n: number }>(`select count(*)::int n from notifications where user_id='${s.buyerId}'`))?.n ?? 0), { timeout: 15_000 }).toBe(before - 1);
+  await ctx.close();
+});
+
+test("masaüstü: üzerine gel → yanıtla ve geri al, sabitle + sessiz", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("rpld");
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: "tr-TR" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  page.on("dialog", (d) => d.accept().catch(() => {}));
+  await login(page, s.buyerEmail);
+  await page.goto(`/messages?c=${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  const incoming = page.getByText("Ürün hâlâ satışta, kargo ücretsiz.", { exact: true }).last();
+  await expect(incoming).toBeVisible({ timeout: 30_000 });
+  await incoming.hover();
+  await page.getByRole("button", { name: "Yanıtla" }).first().click();
+  await expect(page.getByTestId("reply-bar")).toBeVisible();
+  const box = page.getByTestId("message-composer").last();
+  await box.fill("Masaüstünden yanıt");
+  await box.press("Enter");
+  await expect.poll(async () => (await one<{ r: string | null }>(`select reply_to_id::text as r from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' order by created_at desc limit 1`))?.r, { timeout: 20_000 }).toBe(s.sellerMessageId);
+  await page.waitForTimeout(1500);
+  const mine = page.getByText("Masaüstünden yanıt", { exact: true }).last();
+  await mine.hover();
+  await page.getByRole("button", { name: "Geri al" }).first().click();
+  await page.getByRole("button", { name: "Geri al" }).first().click(); // ikinci tık = onay
+  await expect(page.getByText("Bu mesajı geri aldın")).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-geri-al.png" });
+
+  await page.getByRole("button", { name: "Sohbet seçenekleri" }).first().click();
+  await page.getByRole("button", { name: "Sohbeti sabitle" }).first().click();
+  await page.getByTestId("chat-mute").click();
+  await expect.poll(async () => { const r = await one<{ p: boolean; m: boolean }>(`select pinned as p, muted as m from conversation_prefs where user_id='${s.buyerId}' and conversation_id='${s.conversationId}'`); return r ? `${r.p}/${r.m}` : ""; }, { timeout: 15_000 }).toBe("true/true");
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-sabit-sessiz.png" });
+  await ctx.close();
+});

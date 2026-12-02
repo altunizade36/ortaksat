@@ -42,6 +42,8 @@ import { searchKey, shortDate } from "@/lib/locale";
 import type { Message } from "@/lib/types";
 import { useForegroundRefresh } from "@/lib/use-foreground-refresh";
 import { useStore } from "@/lib/use-store";
+import { useInboxPrefs } from "@/lib/inbox-prefs";
+import { MessageActionSheet, ReplyComposerBar, ReplyQuote, UnsentBody } from "@/components/message-parts";
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -67,8 +69,12 @@ function ChatScreenInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { currentUser, accountLoaded, findConversation, findListing, findUser, markConversationRead, messages, partnerships, refreshUserData, reportUser, sendConversationMessage, retryMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
+  const { currentUser, accountLoaded, findConversation, findListing, findUser, markConversationRead, messages, partnerships, refreshUserData, reportUser, sendConversationMessage, retryMessage, unsendMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
   const [body, setBody] = useState("");
+  // Yanıtlanan mesaj (yazı kutusunun üstünde şerit) ve uzun basılan mesaj (eylem sayfası).
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [actionMsg, setActionMsg] = useState<Message | null>(null);
+  const { muted, starred, toggleMute, toggleStar } = useInboxPrefs(currentUser.id);
   // YAZI KUTUSU BÜYÜMESİ (web): tarayıcıda çok satırlı kutu kendiliğinden uzamaz; iki satırdan uzun mesajda yalnız
   // son satır görünüyordu. İçerik yüksekliği ölçülür (44–120 px); kutu boşalınca (gönderim sonrası) tek satıra döner.
   const [composerHeight, setComposerHeight] = useState(44);
@@ -188,8 +194,10 @@ function ChatScreenInner() {
     setBody("");
     // Reddedilirse (askıda/rate-limit/kapalı konuşma) metni GERİ YÜKLE → sessiz kayıp yok;
     // sebep syncError toast'unda görünür (composer'ın üstünde). Eskiden metin uçup gidiyordu.
-    const ok = sendConversationMessage(currentConversation.id, text);
+    const ok = sendConversationMessage(currentConversation.id, text, undefined, replyTo ? { replyToId: replyTo.id } : undefined);
     if (!ok) setBody(text);
+    else setReplyTo(null);
+    nearBottomRef.current = true;
     setTimeout(() => { sendingRef.current = false; }, 250);
     // onContentSizeChange sona kaydırır; kaymalı çift-scroll jank'i olmasın.
   }
@@ -206,8 +214,8 @@ function ChatScreenInner() {
       const url = await uploadMessageAttachment(result.assets[0].uri, currentUser.id);
       // Yükleme başarısız (null) → YEREL uri ile GÖNDERME: alıcı yükleyemez, sessiz "kırık" mesaj olur.
       if (!url) { Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Görsel yüklenemedi. Bağlantını kontrol edip tekrar dene.", language)); return; }
-      const ok = sendConversationMessage(currentConversation.id, body.trim(), { url, type: "image" });
-      if (ok) setBody(""); // reddedilirse (kapalı/rate-limit) yazılan başlık metnini KORU
+      const ok = sendConversationMessage(currentConversation.id, body.trim(), { url, type: "image" }, replyTo ? { replyToId: replyTo.id } : undefined);
+      if (ok) { setBody(""); setReplyTo(null); } // reddedilirse (kapalı/rate-limit) yazılan başlık metnini KORU
     } catch {
       Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Bir sorun oluştu. Lütfen tekrar dene.", language));
     } finally {
@@ -240,9 +248,12 @@ function ChatScreenInner() {
           >
             <UserAvatar uri={otherUser?.avatar} size={38} />
             <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
-              <Text selectable numberOfLines={1} style={{ color: colors.ink, fontSize: 15.5, fontWeight: "700" }}>
-                {otherUser?.name ?? translateCopy("Kullanıcı", language)}
-              </Text>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 5, minWidth: 0 }}>
+                <Text selectable numberOfLines={1} style={{ color: colors.ink, flexShrink: 1, fontSize: 15.5, fontWeight: "700" }}>
+                  {otherUser?.name ?? translateCopy("Kullanıcı", language)}
+                </Text>
+                {muted[currentConversation.id] ? <MaterialCommunityIcons name="bell-off-outline" size={14} color={colors.muted} accessibilityLabel={translateCopy("Sessizde", language)} /> : null}
+              </View>
               {otherTyping ? (
                 <Text numberOfLines={1} style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>{translateCopy("yazıyor…", language)}</Text>
               ) : (
@@ -258,6 +269,28 @@ function ChatScreenInner() {
           <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Sohbet seçenekleri", language)} accessibilityState={{ expanded: showOptions }} onPress={() => setShowOptions((v) => !v)} style={{ height: 44, width: 44, alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name="dots-horizontal" size={23} color={colors.muted} /></Pressable>
         </View>
         {showOptions ? <View testID="chat-options" style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ flex: 1, color: colors.muted, fontSize: 12 }}>{translateCopy("Sohbet seçenekleri", language)}</Text>
+          {/* Sessize al: bu sohbet için bildirim (uygulama içi + push + e-posta) gelmez; sunucuda tutulur. */}
+          <Pressable
+            testID="chat-mute"
+            accessibilityRole="button"
+            accessibilityLabel={muted[currentConversation.id] ? translateCopy("Sesi aç", language) : translateCopy("Sessize al", language)}
+            accessibilityState={{ selected: Boolean(muted[currentConversation.id]) }}
+            hitSlop={8}
+            onPress={() => { const was = Boolean(muted[currentConversation.id]); toggleMute(currentConversation.id); showToast(translateCopy(was ? "Bildirimler açıldı" : "Sohbet sessize alındı — bildirim gelmeyecek", language)); }}
+            style={({ pressed }) => ({ alignItems: "center", backgroundColor: muted[currentConversation.id] ? colors.primarySoft : colors.surfaceAlt, borderColor: muted[currentConversation.id] ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}
+          >
+            <MaterialCommunityIcons name={muted[currentConversation.id] ? "bell-off" : "bell-off-outline"} size={17} color={muted[currentConversation.id] ? colors.primaryDark : colors.muted} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={starred[currentConversation.id] ? translateCopy("Sabitlemeyi kaldır", language) : translateCopy("Sohbeti sabitle", language)}
+            accessibilityState={{ selected: Boolean(starred[currentConversation.id]) }}
+            hitSlop={8}
+            onPress={() => toggleStar(currentConversation.id)}
+            style={({ pressed }) => ({ alignItems: "center", backgroundColor: starred[currentConversation.id] ? colors.primarySoft : colors.surfaceAlt, borderColor: starred[currentConversation.id] ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}
+          >
+            <MaterialCommunityIcons name={starred[currentConversation.id] ? "pin" : "pin-outline"} size={17} color={starred[currentConversation.id] ? colors.primaryDark : colors.muted} />
+          </Pressable>
           {/* Engelle / engel kaldır */}
           {otherId ? (
             <Pressable
@@ -342,7 +375,7 @@ function ChatScreenInner() {
         ) : null}
         {/* PERF: baloncuklar memo'lu ayrı bileşende → composer'a her tuş vuruşunda (body
             state) TÜM mesaj listesi yeniden çizilmez; yalnız mesajlar değişince çizilir. */}
-        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} />
+        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} />
         <ConversationOfferCard key={currentConversation.id} conversation={currentConversation} listing={listing} />
       </ScrollView>
         {/* "En alta in" FAB — yalnız yukarı kaydırıldığında; yukarıdayken yeni mesaj
@@ -422,7 +455,13 @@ function ChatScreenInner() {
           </Pressable> : null}
         </View>
       ) : (
-      <View style={{ alignItems: "flex-end", backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingBottom: insets.bottom > 0 ? insets.bottom : 10, paddingHorizontal: 10, paddingTop: 10 }}>
+      <>
+      {replyTo ? (
+        <View style={{ backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, paddingHorizontal: 10, paddingTop: 8 }}>
+          <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : otherUser?.name ?? translateCopy("Kullanıcı", language)} onCancel={() => setReplyTo(null)} />
+        </View>
+      ) : null}
+      <View style={{ alignItems: "flex-end", backgroundColor: colors.surface, borderTopColor: replyTo ? colors.surface : colors.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingBottom: insets.bottom > 0 ? insets.bottom : 10, paddingHorizontal: 10, paddingTop: 10 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Hazır yanıtlar", language)} accessibilityState={{ expanded: showReplies }} onPress={() => setShowReplies((v) => !v)} style={{ height: 44, width: 36, alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name="message-text-outline" size={20} color={showReplies ? colors.primary : colors.muted} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Görsel ekle", language)} disabled={attaching} onPress={() => void attachImage()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>
           <MaterialCommunityIcons name={attaching ? "loading" : "paperclip"} size={20} color={attaching ? colors.primary : colors.muted} />
@@ -452,7 +491,16 @@ function ChatScreenInner() {
           <MaterialCommunityIcons name="send" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
+      </>
       )}
+
+      <MessageActionSheet
+        message={actionMsg}
+        meId={currentUser.id}
+        onClose={() => setActionMsg(null)}
+        onReply={(m) => setReplyTo(m)}
+        onUnsend={(m) => { void unsendMessage(m.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === m.id) setReplyTo(null); }}
+      />
 
       {/* Görsel lightbox: sohbetteki görsele dokununca uygulama içinde tam ekran aç (tarayıcıya atmadan). */}
       <Modal visible={lightboxUri !== null} transparent animationType="fade" onRequestClose={() => setLightboxUri(null)}>
@@ -475,13 +523,16 @@ function ChatScreenInner() {
 
 // Mesaj baloncukları — memo'lu: yalnız `messages`/`currentUserId`/`language` değişince
 // yeniden çizilir (composer yazarken parent re-render'ından etkilenmez → akıcı yazım).
-const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, language, onRetry, onImagePress }: {
+const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress }: {
   messages: Message[];
   currentUserId: string;
+  otherName: string;
   language: "tr" | "en";
   onRetry: (id: string) => void;
   onImagePress: (uri: string) => void;
+  onLongPress: (message: Message) => void;
 }) {
+  const byId = new Map(messages.map((m) => [m.id, m]));
   return (
     <>
       {messages.map((message, i) => {
@@ -501,7 +552,12 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, l
               </View>
             ) : null}
             <View style={{ alignItems: mine ? "flex-end" : "flex-start" }}>
-              <View style={{ backgroundColor: mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "82%", overflow: "hidden", paddingHorizontal: message.attachmentType === "image" ? 4 : 13, paddingVertical: message.attachmentType === "image" ? 4 : 8 }}>
+              {/* Uzun bas → Yanıtla / Kopyala / Geri al sayfası. */}
+              <Pressable testID="chat-bubble" delayLongPress={320} onLongPress={() => onLongPress(message)} accessibilityHint={translateCopy("Seçenekler için basılı tut", language)} style={{ backgroundColor: message.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "82%", overflow: "hidden", paddingHorizontal: message.attachmentType === "image" ? 4 : 13, paddingVertical: message.attachmentType === "image" ? 4 : 8 }}>
+                {message.deletedAt ? <UnsentBody mine={mine} /> : null}
+                {message.replyToId && !message.deletedAt ? (
+                  <ReplyQuote replied={byId.get(message.replyToId)} mine={mine} authorName={byId.get(message.replyToId)?.senderId === currentUserId ? translateCopy("Sen", language) : otherName} />
+                ) : null}
                 {message.attachmentType === "image" && message.attachmentUrl ? (
                   <Pressable accessibilityRole="imagebutton" accessibilityLabel={translateCopy("Görseli büyüt", language)} onPress={() => message.attachmentUrl && onImagePress(message.attachmentUrl)}>
                     <SafeRemoteImage uri={message.attachmentUrl} accessibilityLabel={translateCopy("Sohbet görseli", language)} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 10, height: 160, width: 190, maxWidth: "100%" }} />
@@ -528,7 +584,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, l
                       : <MaterialCommunityIcons name={message.read ? "check-all" : "check"} size={13} color={message.read ? "#FFFFFF" : "#C7D5EC"} />) : null}
                   </View>
                 ) : null}
-              </View>
+              </Pressable>
               {mine && message.status === "failed" ? (
                 <Pressable accessibilityRole="button" onPress={() => onRetry(message.id)} style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 3, marginTop: 3, opacity: pressed ? 0.7 : 1 })}>
                   <MaterialCommunityIcons name="refresh" size={12} color={colors.accent} />
@@ -541,7 +597,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, l
       })}
     </>
   );
-}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language);
+}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName);
 
 function chatMsgTime(createdAt: string) {
   const m = /\d{2}:\d{2}/.exec(createdAt);

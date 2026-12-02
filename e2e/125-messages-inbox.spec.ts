@@ -10,13 +10,15 @@ const PW = "GucluSifre123!";
 
 async function login(page: Page, email: string) {
   await resetAuthRateLimits();
+  // Çerez bandı (2026-11) composer'ı örtmesin.
+  await page.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/auth", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await page.getByPlaceholder(/eposta|e-posta|@/i).first().fill(email);
   await page.getByPlaceholder(/şifre/i).first().fill(PW);
-  await page.getByText("Giriş Yap", { exact: true }).last().click();
-  await page.waitForTimeout(4000);
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
+  await page.waitForTimeout(5500);
 }
 
 test("Mesaj kutusu masaüstü: liste + aktif mesajlar + gönderim + arama (memo regresyonsuz)", async ({ page }) => {

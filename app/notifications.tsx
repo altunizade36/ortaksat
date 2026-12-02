@@ -1,4 +1,5 @@
 import { showToast } from "@/lib/toast";
+import { Alert } from "@/lib/alert";
 import { notificationTarget } from "@/lib/notification-target";
 import { NotificationDetail } from "@/components/notification-detail";
 import { isMobileApp } from "@/lib/mobile-app";
@@ -76,7 +77,7 @@ function NotificationsScreenLegacy() {
 
 function NotificationsScreenInner() {
   const { language } = useLanguage();
-  const { conversations, currentUser, listings, markAllNotificationsRead, markNotificationRead, notifications, partnerships, refreshNotifications, savePreferences, setEmailNotifications } = useStore();
+  const { conversations, currentUser, listings, deleteNotifications, markAllNotificationsRead, markNotificationRead, notifications, partnerships, refreshNotifications, savePreferences, setEmailNotifications } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(async () => { try { await refreshNotifications(); } catch { showToast(translateCopy("Bildirimler yenilenemedi. Tekrar deneyebilirsin.", language)); } });
   const router = useRouter();
   const isWideWeb = useIsWideWeb();
@@ -177,6 +178,30 @@ function NotificationsScreenInner() {
   function markRead(id: string) {
     void markNotificationRead(id).then(ok => { if (!ok) showToast(translateCopy("Okundu bilgisi kaydedilemedi. Tekrar deneyebilirsin.", language)); });
   }
+  // Tekil sil + okunanları temizle (sunucu: "users delete own notifications" politikası). Başarısızsa geri gelir.
+  const readIds = myNotifications.filter((n) => n.read).map((n) => n.id);
+  const [clearing, setClearing] = useState(false);
+  function removeOne(id: string) {
+    void deleteNotifications([id]).then((ok) => showToast(translateCopy(ok ? "Bildirim silindi" : "Bildirim silinemedi. Tekrar dene.", language)));
+  }
+  function clearRead() {
+    if (!readIds.length || clearing) return;
+    Alert.alert(translateCopy("Okunanları temizle", language), translateCopy("Okunmuş bildirimlerin silinecek. Okunmamışlar kalır.", language), [
+      { text: translateCopy("Vazgeç", language), style: "cancel" },
+      { text: translateCopy("Temizle", language), style: "destructive", onPress: () => { setClearing(true); void deleteNotifications(readIds).then((ok) => showToast(translateCopy(ok ? "Okunan bildirimler temizlendi" : "Temizlenemedi. Tekrar dene.", language))).finally(() => setClearing(false)); } }
+    ]);
+  }
+  const clearReadButton = readIds.length > 0 ? (
+    <Pressable testID="notif-clear-read" accessibilityRole="button" accessibilityLabel={translateCopy("Okunanları temizle", language)} disabled={clearing} onPress={clearRead} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, opacity: clearing ? 0.5 : 1, paddingHorizontal: 12, paddingVertical: 7 })}>
+      <MaterialCommunityIcons name="broom" size={16} color={colors.muted} />
+      <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Okunanları temizle", language)}</Text>
+    </Pressable>
+  ) : null;
+  const deleteButton = (id: string) => (
+    <Pressable testID="notif-delete" accessibilityRole="button" accessibilityLabel={translateCopy("Bildirimi sil", language)} hitSlop={8} onPress={(e) => { (e as unknown as { stopPropagation?: () => void }).stopPropagation?.(); removeOne(id); }} style={({ pressed }) => ({ alignItems: "center", alignSelf: "flex-start", borderRadius: 999, height: 32, justifyContent: "center", opacity: pressed ? 0.6 : 1, width: 32 })}>
+      <MaterialCommunityIcons name="trash-can-outline" size={18} color={colors.subtle} />
+    </Pressable>
+  );
   async function markAll() {
     if (allLock.current) return;
     allLock.current = true; setReadingAll(true);
@@ -242,6 +267,7 @@ function NotificationsScreenInner() {
             <MaterialCommunityIcons name="check-all" size={17} color={colors.primaryDark} />
             <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{translateCopy("Tümünü okundu işaretle", language)}</Text>
           </Pressable>
+          {clearReadButton}
           <Link href="/notification-settings" asChild>
             <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Ayarlar", language)} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 10, borderWidth: 1, height: 38, justifyContent: "center", width: 40 }}>
               <MaterialCommunityIcons name="cog-outline" size={19} color={colors.muted} />
@@ -296,6 +322,7 @@ function NotificationsScreenInner() {
                               <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy(target ? target.label : "Ayrıntıları oku", language)} →</Text>
                             </View>
                           </View>
+                          {n.real ? deleteButton(n.id) : null}
                         </Pressable>
                       );
                     })}
@@ -424,6 +451,7 @@ function NotificationsScreenInner() {
               <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Tümünü okundu işaretle", language)}</Text>
             </Pressable>
           ) : null}
+          {clearReadButton}
         </View>
       </Card>
 
@@ -487,6 +515,7 @@ function NotificationsScreenInner() {
               <Text selectable style={{ color: colors.muted, fontSize: 12.5, fontWeight: "500", lineHeight: 18 }}>{translateCopy(notification.body, language)}</Text>
               <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "800", marginTop: 1 }}>{translateCopy(target ? target.label : "Ayrıntıları oku", language)} →</Text>
             </View>
+            {deleteButton(notification.id)}
           </Pressable>
         );
       })}

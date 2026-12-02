@@ -1,3 +1,4 @@
+import { resetInboxPrefs } from "@/lib/inbox-prefs";
 import { BUSINESS_CONTRACT_VERSION } from "@/lib/business-account";
 import { storeAppleAuthorizationCode, storeAppleWebRefreshToken } from "@/lib/apple-token";
 import { validateListingTitle } from "@/lib/listing-title";
@@ -70,6 +71,9 @@ import {
   isLiveUser,
   makeUuid,
   markConversationReadLive,
+  unsendMessageLive,
+  deleteFavorites,
+  deleteNotificationsLive,
   markNotificationReadLive,
   markAllNotificationsReadLive,
   updateLeadStatusLive,
@@ -396,6 +400,8 @@ type AppStore = {
   // onError: reddedilme nedeni (anlaşılanın altı, sunucu açıklaması) çağırana iletilir.
   setPartnershipCommission: (partnershipId: string, type?: "rate" | "fixed", value?: number, onError?: (message: string) => void) => Promise<boolean>;
   toggleFavorite: (listingId: string) => void;
+  /** Birden çok favoriyi kaldır (ör. yayından kalkmış ilanları temizle). */
+  removeFavorites: (listingIds: string[]) => Promise<boolean>;
   setFavoriteCollection: (listingId: string, collection: string | null) => void;
   followedSellerIds: string[];
   isFollowing: (sellerId: string) => boolean;
@@ -413,12 +419,16 @@ type AppStore = {
   unblockUser: (userId: string) => Promise<boolean>;
   startConversation: (listingId: string, receiverId: string, body?: string, fallbackListing?: Listing) => Conversation | undefined;
   sendMessage: (listingId: string, receiverId: string, body: string) => void;
-  sendConversationMessage: (conversationId: string, body: string, attachment?: { url: string; type: "image" | "file"; name?: string }) => boolean;
+  sendConversationMessage: (conversationId: string, body: string, attachment?: { url: string; type: "image" | "file"; name?: string }, options?: { replyToId?: string }) => boolean;
   retryMessage: (messageId: string) => void;
+  /** Gönderilen mesajı geri al (yalnız kendi mesajın, 15 dk içinde). Başarısızsa sebebi toast/şeritte söyler. */
+  unsendMessage: (messageId: string) => Promise<boolean>;
   markConversationRead: (conversationId: string) => void;
   markNotificationRead: (notificationId: string) => Promise<boolean>;
   /** Kullanıcının tüm okunmamış bildirimlerini TEK istekle okundu yapar; başarısızsa geri alır ve false döner. */
   markAllNotificationsRead: () => Promise<boolean>;
+  /** Bildirim(ler)i sil. Başarısızsa geri yükler ve false döner. */
+  deleteNotifications: (ids: string[]) => Promise<boolean>;
   refreshNotifications: () => Promise<void>;
   categorySuggestions: CategorySuggestion[];
   locationSuggestions: LocationSuggestion[];
@@ -694,6 +704,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
   // kullanıcı/oturum önceki kullanıcının konuşma/mesaj/favori/ortaklık/talep/satış/
   // bildirim verisini GÖRMESİN. Herkese açık listings/reviews korunur (public feed).
   const resetPrivateState = () => {
+    resetInboxPrefs();
     pendingConversations.current.clear();
     conversationReady.current.clear();
     conversationAlias.current.clear();
@@ -1114,7 +1125,9 @@ export function StoreProvider({ children }: PropsWithChildren) {
             read: row.read,
             attachmentUrl: row.attachment_url ?? undefined,
             attachmentType: row.attachment_type ?? undefined,
-            attachmentName: row.attachment_name ?? undefined
+            attachmentName: row.attachment_name ?? undefined,
+            replyToId: row.reply_to_id ?? undefined,
+            deletedAt: row.deleted_at ?? undefined
           };
           setMessages((items) => {
             const idx = items.findIndex((item) => item.id === message.id);
@@ -2782,6 +2795,17 @@ export function StoreProvider({ children }: PropsWithChildren) {
           }, "Favori kaydedilemedi. Tekrar dene.");
         }
       },
+      async removeFavorites(listingIds) {
+        if (!isAuthenticated || !listingIds.length) return false;
+        const uid = currentUser.id;
+        const set = new Set(listingIds);
+        const removed = favorites.filter((f) => f.userId === uid && set.has(f.listingId));
+        if (!removed.length) return true;
+        setFavorites((items) => items.filter((f) => !(f.userId === uid && set.has(f.listingId))));
+        const ok = !liveUser || await deleteFavorites(removed.map((f) => f.listingId), uid);
+        if (!ok && favoriteAccount.current === uid) { setFavorites((items) => [...removed, ...items]); setSyncError("Favoriler kaldırılamadı. Tekrar dene."); }
+        return ok;
+      },
       followedSellerIds,
       mergeOlderMessages(items) {
         if (!items.length) return;
@@ -2861,7 +2885,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       sendMessage(listingId, receiverId, body) {
         createOrReuseConversation(listingId, receiverId, body);
       },
-      sendConversationMessage(conversationId, body, attachment) {
+      sendConversationMessage(conversationId, body, attachment, options) {
         if (!isAuthenticated) { setAuthError("Mesaj göndermek için giriş yapmalısın."); return false; }
         // Reddedilen durumlarda FALSE dön → çağıran metni geri yükler (sessiz kayıp yok).
         if (isSuspended) { setSyncError("Hesabın askıya alındığı için mesaj gönderemezsin."); return false; }
@@ -2887,7 +2911,8 @@ export function StoreProvider({ children }: PropsWithChildren) {
           read: false,
           attachmentUrl: attachment?.url,
           attachmentType: attachment?.type,
-          attachmentName: attachment?.name
+          attachmentName: attachment?.name,
+          replyToId: options?.replyToId
         };
         setMessages((items) => [message, ...items]);
         setConversations((items) => items.map((item) => (item.id === conversationId ? { ...item, lastMessageAt: message.createdAt } : item)));
@@ -2903,6 +2928,23 @@ export function StoreProvider({ children }: PropsWithChildren) {
         // "failed" işaretini kaldır (yeniden gönderiliyor) → başarısızsa tekrar işaretlenir.
         setMessages((items) => items.map((m) => (m.id === messageId ? { ...m, status: undefined } : m)));
         if (liveUser) deliverMessage({ ...msg, status: undefined });
+      },
+      async unsendMessage(messageId) {
+        const msg = messages.find((m) => m.id === messageId);
+        if (!msg || msg.senderId !== currentUser.id || msg.deletedAt) return false;
+        // Hiç gönderilememiş (failed) baloncuk sunucuda yok → yerelden kaldırmak yeterli.
+        if (msg.status === "failed" || !liveUser) {
+          setMessages((items) => items.filter((m) => m.id !== messageId));
+          return true;
+        }
+        const result = await unsendMessageLive(messageId);
+        if (result !== "ok") {
+          setSyncError(result === "expired" ? "Mesajlar yalnız gönderildikten sonraki 15 dakika içinde geri alınabilir." : "Mesaj geri alınamadı. Lütfen tekrar dene.");
+          return false;
+        }
+        const stamp = new Date().toISOString();
+        setMessages((items) => items.map((m) => (m.id === messageId ? { ...m, body: "", attachmentUrl: undefined, attachmentType: undefined, attachmentName: undefined, deletedAt: stamp } : m)));
+        return true;
       },
       markConversationRead(conversationId) {
         const unread = messages.filter((item) => item.conversationId === conversationId && item.receiverId === currentUser.id && !item.read);
@@ -2935,6 +2977,16 @@ export function StoreProvider({ children }: PropsWithChildren) {
           if (!ok && favoriteAccount.current === uid) setNotifications(items => items.map(item => ids.has(item.id) && item.userId === uid ? { ...item, read: false } : item));
           return ok;
         } finally { ids.forEach(id => notificationWrites.current.delete(id)); }
+      },
+      async deleteNotifications(ids) {
+        const uid = currentUser.id;
+        const set = new Set(ids);
+        const removed = notifications.filter((n) => set.has(n.id) && n.userId === uid);
+        if (!removed.length) return true;
+        setNotifications((items) => items.filter((n) => !set.has(n.id)));
+        const ok = !liveUser || await deleteNotificationsLive(removed.map((n) => n.id), uid);
+        if (!ok && favoriteAccount.current === uid) setNotifications((items) => [...items, ...removed.filter((r) => !items.some((n) => n.id === r.id))]);
+        return ok;
       },
       async refreshNotifications() {
         if (!liveUser) return;

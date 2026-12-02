@@ -272,6 +272,10 @@ export type Message = {
   attachmentUrl?: string;
   attachmentType?: "image" | "file";
   attachmentName?: string;
+  /** Yanıtlanan mesaj (aynı sohbette). Sunucu başka sohbete işaret eden kimliği düşürür. */
+  replyToId?: string;
+  /** Gönderen geri aldıysa (unsend_message): metin/ek boşaltılmıştır, baloncuk "geri alındı" çizilir. */
+  deletedAt?: string;
   // Yalnız istemci: gönderim başarısızsa "failed" (DB'ye yazılmaz). Tekrar-dene UX'i için.
   status?: "failed";
 };

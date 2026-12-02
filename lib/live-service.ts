@@ -1341,6 +1341,22 @@ export async function deleteFavorite(listingId: string, userId: string) {
   return !error;
 }
 
+/** Birden çok favoriyi tek istekte kaldır (yayından kalkmış ilanları temizle). */
+export async function deleteFavorites(listingIds: string[], userId: string) {
+  if (!supabase || !listingIds.length) return true;
+  const { error } = await supabase.from("favorites").delete().eq("user_id", userId).in("listing_id", listingIds);
+  if (error) console.warn("Supabase favorites bulk delete failed", error);
+  return !error;
+}
+
+/** Kendi bildirimlerini sil (RLS: yalnız user_id = auth.uid()). */
+export async function deleteNotificationsLive(ids: string[], userId: string) {
+  if (!supabase || !ids.length) return true;
+  const { error } = await supabase.from("notifications").delete().eq("user_id", userId).in("id", ids);
+  if (error) console.warn("Supabase notifications delete failed", error);
+  return !error;
+}
+
 // Koleksiyon (favori-klasör) ata/kaldır. null → koleksiyondan çıkar ("Tümü"ne düşer).
 export async function updateFavoriteCollection(listingId: string, userId: string, collection: string | null) {
   if (!supabase) return true;
@@ -1613,6 +1629,7 @@ export async function insertMessageResult(message: Message): Promise<{ ok: boole
     payload.attachment_type = message.attachmentType ?? "image";
     if (message.attachmentName) payload.attachment_name = message.attachmentName;
   }
+  if (message.replyToId) payload.reply_to_id = message.replyToId;
   const { error } = await supabase.from("messages").insert(payload);
   // 23505 = bu id ZATEN yazılmış: önceki deneme sunucuda tamamlandı ama yanıtı kayboldu (zaman aşımı).
   // Kimlik istemcide üretilen UUID olduğundan başka bir satırla çakışamaz → başarı say; yoksa
@@ -1683,6 +1700,32 @@ export async function markConversationReadLive(conversationId: string, userId: s
     .eq("conversation_id", conversationId).eq("receiver_id", userId).eq("read", false);
   if (error) console.warn("Supabase mark conversation read failed", error);
 }
+/** Gönderilen mesajı geri al (yalnız gönderen, 15 dk içinde). Sunucu yanıtı: ok | expired | forbidden | not_found | auth. */
+export type UnsendResult = "ok" | "expired" | "forbidden" | "not_found" | "auth" | "error";
+export async function unsendMessageLive(messageId: string): Promise<UnsendResult> {
+  if (!supabase) return "ok";
+  const { data, error } = await supabase.rpc("unsend_message", { p_message_id: messageId });
+  if (error) { console.warn("unsend_message failed", error); return "error"; }
+  return (typeof data === "string" ? data : "error") as UnsendResult;
+}
+
+/** Sohbet tercihleri (sabitle / arşiv / sessiz) — kullanıcıya özel, cihazlar arası. */
+export type ConversationPrefRow = { conversationId: string; pinned: boolean; archived: boolean; muted: boolean };
+export async function fetchConversationPrefs(): Promise<ConversationPrefRow[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from("conversation_prefs").select("conversation_id,pinned,archived,muted");
+  if (error) { console.warn("conversation_prefs fetch failed", error); return null; }
+  return (data ?? []).map((r: { conversation_id: string; pinned: boolean; archived: boolean; muted: boolean }) => ({ conversationId: r.conversation_id, pinned: r.pinned, archived: r.archived, muted: r.muted }));
+}
+export async function saveConversationPref(userId: string, pref: ConversationPrefRow): Promise<boolean> {
+  if (!supabase) return true;
+  const { error } = await supabase.from("conversation_prefs").upsert({
+    user_id: userId, conversation_id: pref.conversationId, pinned: pref.pinned, archived: pref.archived, muted: pref.muted, updated_at: new Date().toISOString()
+  }, { onConflict: "user_id,conversation_id" });
+  if (error) { console.warn("conversation_prefs save failed", error); return false; }
+  return true;
+}
+
 export async function insertNotification(notification: Notification): Promise<boolean> {
   if (!supabase) return true;
   const { error } = await supabase.from("notifications").insert({

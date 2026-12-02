@@ -11,12 +11,14 @@ const PW = "GucluSifre123!";
 
 async function login(page: Page, email: string) {
   await resetAuthRateLimits();
+  // Çerez bandı (2026-11) composer'ı örtmesin.
+  await page.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
   await page.goto("/auth", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await page.getByPlaceholder(/eposta|e-posta|@/i).first().fill(email);
   await page.getByPlaceholder(/şifre/i).first().fill(PW);
-  await page.getByText("Giriş Yap", { exact: true }).last().click();
-  await page.waitForTimeout(4000);
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
+  await page.waitForTimeout(5500);
 }
 
 test("Masaüstü mesajlar: görüşme + durum etiketi görünür", async ({ page }) => {
@@ -31,7 +33,8 @@ test("Masaüstü mesajlar: görüşme + durum etiketi görünür", async ({ page
   await page.screenshot({ path: "e2e-artifacts/msg-desktop-list.png", fullPage: true });
   const body = await page.locator("body").innerText();
   expect(body, "görüşme listede görünmeli").toContain("Mesaj Koltuk");
-  expect(body, "durum etiketi görünmeli").toContain("Satış konuşması");
+  // Eski "Satış konuşması" etiketi 3-kolon yeniden tasarımında kaldırıldı; seçili sohbet başlığı türünü söyler.
+  expect(body, "sohbet türü etiketi görünmeli").toMatch(/İlan görüşmesi|Ortaklık görüşmesi/);
 });
 
 test("Mobil sohbet: composer altta sabit + mesajlar görünür (flex:1)", async ({ page }) => {

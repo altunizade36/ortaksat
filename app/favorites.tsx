@@ -1,4 +1,5 @@
 import { isPublicPartnershipListing } from "@/lib/listing-actions";
+import { showToast } from "@/lib/toast";
 import { HorizontalScroll } from "@/components/horizontal-scroll";
 import { CompactFooter } from "@/components/compact-footer";
 import { RetryNotice } from "@/components/retry-notice";
@@ -32,7 +33,7 @@ function FavoritesScreenInner() {
   const { language } = useLanguage();
   const { width } = useWindowDimensions();
   const isWideWeb = useIsWideWeb();
-  const { currentUser, favorites, findUser, listings, refreshUserData, setFavoriteCollection } = useStore();
+  const { currentUser, favorites, findUser, listings, refreshUserData, removeFavorites, setFavoriteCollection } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
   const [query, setQuery] = useState("");
   const [favTab, setFavTab] = useState<"all" | "open" | "highcomm" | "near" | "recent">("all");
@@ -104,9 +105,19 @@ function FavoritesScreenInner() {
   const favoriteListings = myFavs
     .map((favorite) => resolveListing(favorite.listingId))
     .filter(Boolean);
-  const unavailableFavorites = myFavs.filter(f => fetchedRef.current.has(f.listingId) && !resolveListing(f.listingId)).length;
+  const unavailableIds = myFavs.filter(f => fetchedRef.current.has(f.listingId) && !resolveListing(f.listingId)).map(f => f.listingId);
+  const unavailableFavorites = unavailableIds.length;
   const favoriteResolving = favoriteFetchLoading || !favoriteFetchFailed && myFavs.some(f => !fetchedRef.current.has(f.listingId) && !resolveListing(f.listingId));
-  const favoriteNotice = favoriteFetchFailed ? <RetryNotice message="Bazı favori ilanların yüklenemedi. Kayıtların korunuyor; tekrar deneyebilirsin." onRetry={() => setFavoriteRetry(v => v + 1)} busy={favoriteFetchLoading}/> : favoriteResolving ? <Text accessibilityRole="progressbar" style={{ color: colors.muted, padding: 12 }}>{translateCopy("Favori ilanların yükleniyor…", language)}</Text> : unavailableFavorites > 0 ? <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>{unavailableFavorites} {translateCopy("favori ilanı şu anda yayında değil veya erişime kapalı.", language)}</Text> : null;
+  const favoriteNotice = favoriteFetchFailed ? <RetryNotice message="Bazı favori ilanların yüklenemedi. Kayıtların korunuyor; tekrar deneyebilirsin." onRetry={() => setFavoriteRetry(v => v + 1)} busy={favoriteFetchLoading}/> : favoriteResolving ? <Text accessibilityRole="progressbar" style={{ color: colors.muted, padding: 12 }}>{translateCopy("Favori ilanların yükleniyor…", language)}</Text> : unavailableFavorites > 0 ? (
+    // Yayından kalkan ilanın kartı çizilmediği için tek tek kaldırılamıyordu (ölü uç) → toplu temizle.
+    <View testID="fav-unavailable" style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", gap: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+      <MaterialCommunityIcons name="heart-broken-outline" size={18} color={colors.muted} />
+      <Text style={{ color: colors.muted, flex: 1, fontSize: 13, lineHeight: 19, minWidth: 180 }}>{unavailableFavorites} {translateCopy("favori ilanı şu anda yayında değil veya erişime kapalı.", language)}</Text>
+      <Pressable testID="fav-clear-unavailable" accessibilityRole="button" accessibilityLabel={translateCopy("Yayında olmayanları favorilerden kaldır", language)} onPress={() => { void removeFavorites(unavailableIds).then((ok) => { if (ok) showToast(translateCopy("Yayında olmayan ilanlar favorilerden kaldırıldı", language)); }); }} style={({ pressed }) => ({ backgroundColor: colors.surface, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, opacity: pressed ? 0.75 : 1, paddingHorizontal: 12, paddingVertical: 7 })}>
+        <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Favorilerden kaldır", language)}</Text>
+      </Pressable>
+    </View>
+  ) : null;
   // Fiyat düşüşü/artışı göstergesi (spec 75): favoriye eklenen fiyat ile şu anki fiyat.
   const savedAtById = new Map(myFavs.map(f => [f.listingId, f.createdAt || ""]));
   const newestSaved = (a: Listing, b: Listing) => (savedAtById.get(b.id) || "").localeCompare(savedAtById.get(a.id) || "");
