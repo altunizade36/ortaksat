@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from "@/components/icons";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
 import type { Message } from "@/lib/types";
+import { REACTION_EMOJIS, type Reaction } from "@/lib/use-message-reactions";
 
 /**
  * Sohbetlerin ortak mesaj parçaları — ÜÇ arayüz de kullanır (app/chat/[id].tsx telefon web,
@@ -106,13 +107,21 @@ type ActionProps = {
   onClose: () => void;
   onReply: (message: Message) => void;
   onUnsend: (message: Message) => void;
+  onEdit?: (message: Message) => void;
+  onReact?: (message: Message, emoji: string) => void;
+  myReaction?: string;
 };
+
+/** Düzenlenebilir mi: kendi, geri alınmamış, metinli, 15 dk içinde, sunucuya ulaşmış. */
+export function canEdit(message: Message, meId: string) {
+  return canUnsend(message, meId) && message.status !== "failed" && Boolean(message.body?.trim());
+}
 
 /**
  * Dokunmatik ekranlarda mesaja UZUN BASINCA açılan alttan sayfa. "Geri al" onayı aynı sayfada
  * ikinci adımdır (iOS'ta kapanan Modal'ın üstüne Alert açmak yutuluyordu — ayrı pencere yok).
  */
-export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend }: ActionProps) {
+export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend, onEdit, onReact, myReaction }: ActionProps) {
   const { language } = useLanguage();
   const insets = useSafeAreaInsets();
   const [confirm, setConfirm] = useState(false);
@@ -121,6 +130,7 @@ export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend }
   const copyable = Boolean(message && !message.deletedAt && (message.body?.trim() || message.attachmentUrl));
   const rows: Array<{ key: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; danger?: boolean; run: () => void }> = [];
   if (message && !message.deletedAt && message.status !== "failed") rows.push({ key: "reply", icon: "reply", label: translateCopy("Yanıtla", language), run: () => { onReply(message); close(); } });
+  if (message && onEdit && canEdit(message, meId)) rows.push({ key: "edit", icon: "pencil-outline", label: translateCopy("Düzenle", language), run: () => { onEdit(message); close(); } });
   if (message && copyable) rows.push({ key: "copy", icon: "content-copy", label: translateCopy("Kopyala", language), run: () => { void copyMessage(message, language); close(); } });
   if (message && unsendable) rows.push({ key: "unsend", icon: "undo-variant", label: translateCopy(confirm ? "Evet, herkesten geri al" : "Geri al", language), danger: true, run: () => { if (!confirm) { setConfirm(true); return; } onUnsend(message); close(); } });
   return (
@@ -130,6 +140,15 @@ export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend }
           <View style={{ alignSelf: "center", backgroundColor: colors.line, borderRadius: 3, height: 5, marginBottom: 8, width: 40 }} />
           {message ? (
             <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12.5, paddingHorizontal: 18, paddingBottom: 6 }}>{messageSnippet(message, language)}</Text>
+          ) : null}
+          {message && onReact && !message.deletedAt && message.status !== "failed" ? (
+            <View testID="reaction-picker" style={{ flexDirection: "row", justifyContent: "space-around", paddingBottom: 6, paddingHorizontal: 12 }}>
+              {REACTION_EMOJIS.map((e) => (
+                <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} accessibilityState={{ selected: myReaction === e }} onPress={() => { onReact(message, e); close(); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 46, justifyContent: "center", width: 46 })}>
+                  <Text style={{ fontSize: 26 }}>{e}</Text>
+                </Pressable>
+              ))}
+            </View>
           ) : null}
           {confirm ? (
             <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "700", lineHeight: 17, paddingBottom: 4, paddingHorizontal: 18 }}>{translateCopy("Mesaj iki taraftan da kalkar; yerinde “geri alındı” yazar.", language)}</Text>
@@ -152,9 +171,10 @@ export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend }
  * Masaüstü: baloncuğun üstüne gelince yanında beliren küçük eylem düğmeleri (yanıtla · kopyala · geri al).
  * Dokunmatik ekranda gösterilmez; orada uzun basma sayfası var.
  */
-export function HoverMessageActions({ message, meId, visible, onReply, onUnsend }: { message: Message; meId: string; visible: boolean; onReply: (m: Message) => void; onUnsend: (m: Message) => void }) {
+export function HoverMessageActions({ message, meId, visible, onReply, onUnsend, onEdit, onReact, myReaction }: { message: Message; meId: string; visible: boolean; onReply: (m: Message) => void; onUnsend: (m: Message) => void; onEdit?: (m: Message) => void; onReact?: (m: Message, emoji: string) => void; myReaction?: string }) {
   const { language } = useLanguage();
   const [confirm, setConfirm] = useState(false);
+  const [picker, setPicker] = useState(false);
   if (Platform.OS !== "web" || message.deletedAt) return null;
   const btn = (icon: keyof typeof MaterialCommunityIcons.glyphMap, label: string, run: () => void, danger = false) => (
     <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={run} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: danger && confirm ? colors.accent : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, height: 28, justifyContent: "center", minWidth: 28, paddingHorizontal: danger && confirm ? 9 : 0 })}>
@@ -163,8 +183,19 @@ export function HoverMessageActions({ message, meId, visible, onReply, onUnsend 
     </Pressable>
   );
   return (
-    <View testID="hover-actions" style={{ alignSelf: "center", flexDirection: "row", gap: 4, opacity: visible ? 1 : 0, pointerEvents: visible ? "auto" : "none" }}>
+    <View testID="hover-actions" style={{ alignItems: "center", alignSelf: "center", flexDirection: "row", gap: 4, opacity: visible || picker ? 1 : 0, pointerEvents: visible || picker ? "auto" : "none" }}>
+      {picker && onReact ? (
+        <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 2, paddingHorizontal: 4 }}>
+          {REACTION_EMOJIS.map((e) => (
+            <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} onPress={() => { setPicker(false); onReact(message, e); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 30, justifyContent: "center", width: 30 })}>
+              <Text style={{ fontSize: 17 }}>{e}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {onReact && message.status !== "failed" ? btn("emoticon-happy-outline", translateCopy("Tepki ver", language), () => setPicker((v) => !v)) : null}
       {message.status !== "failed" ? btn("reply", translateCopy("Yanıtla", language), () => onReply(message)) : null}
+      {onEdit && canEdit(message, meId) ? btn("pencil-outline", translateCopy("Düzenle", language), () => onEdit(message)) : null}
       {message.body?.trim() ? btn("content-copy", translateCopy("Kopyala", language), () => void copyMessage(message, language)) : null}
       {canUnsend(message, meId) ? btn("undo-variant", translateCopy("Geri al", language), () => { if (!confirm) { setConfirm(true); setTimeout(() => setConfirm(false), 4000); return; } setConfirm(false); onUnsend(message); }, true) : null}
     </View>
@@ -286,4 +317,48 @@ export function useUnreadMarker(conversationId: string | undefined, messages: Me
     ref.current.id = messages.find((m) => m.receiverId === meId && !m.read)?.id;
   }
   return ref.current.id;
+}
+
+/** Baloncuk altındaki tepki çipleri (emoji + sayı); dokununca kendi tepkini ekler/kaldırır. */
+export function ReactionChips({ reactions, meId, mine, onToggle }: { reactions: Reaction[] | undefined; meId: string; mine: boolean; onToggle: (emoji: string) => void }) {
+  const { language } = useLanguage();
+  if (!reactions?.length) return null;
+  const counts = new Map<string, { n: number; me: boolean }>();
+  for (const r of reactions) {
+    const c = counts.get(r.emoji) ?? { n: 0, me: false };
+    counts.set(r.emoji, { n: c.n + 1, me: c.me || r.userId === meId });
+  }
+  return (
+    <View testID="reaction-chips" style={{ alignSelf: mine ? "flex-end" : "flex-start", flexDirection: "row", gap: 4, marginTop: -6, paddingHorizontal: 6 }}>
+      {Array.from(counts.entries()).map(([emoji, c]) => (
+        <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`${emoji} ${c.n}${c.me ? ` · ${translateCopy("kaldırmak için dokun", language)}` : ""}`} onPress={() => onToggle(emoji)} style={{ alignItems: "center", backgroundColor: c.me ? colors.primarySoft : colors.surface, borderColor: c.me ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 3, height: 24, paddingHorizontal: 7 }}>
+          <Text style={{ fontSize: 13 }}>{emoji}</Text>
+          {c.n > 1 ? <Text style={{ color: colors.ink, fontSize: 11, fontWeight: "800" }}>{c.n}</Text> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Yazı kutusu üstünde "Mesaj düzenleniyor" şeridi. */
+export function EditComposerBar({ original, onCancel }: { original: Message; onCancel: () => void }) {
+  const { language } = useLanguage();
+  return (
+    <View testID="edit-bar" style={{ alignItems: "center", backgroundColor: colors.goldSoft ?? colors.surfaceAlt, borderLeftColor: colors.primary, borderLeftWidth: 3, borderRadius: 10, flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 7 }}>
+      <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.primaryDark} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy("Mesaj düzenleniyor", language)}</Text>
+        <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12.5 }}>{messageSnippet(original, language)}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Düzenlemeyi iptal et", language)} hitSlop={10} onPress={onCancel} style={{ alignItems: "center", height: 32, justifyContent: "center", width: 32 }}>
+        <MaterialCommunityIcons name="close" size={18} color={colors.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** Saat yanında "düzenlendi" etiketi. */
+export function EditedTag({ mine }: { mine: boolean }) {
+  const { language } = useLanguage();
+  return <Text style={{ color: mine ? "#DCE7F7" : colors.muted, fontSize: 10, fontStyle: "italic" }}>{translateCopy("düzenlendi", language)}</Text>;
 }

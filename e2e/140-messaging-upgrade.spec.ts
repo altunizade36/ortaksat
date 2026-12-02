@@ -163,3 +163,82 @@ test("masaüstü: tıklanır bağlantı, okunmamış ayracı, kalıcı taslak, P
   await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-pdf.png" });
   await ctx.close();
 });
+
+test("telefon: mesajı düzenle + tepki ver", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("edtm");
+  const ctx = await browser.newContext({ viewport: devices["iPhone 13"].viewport, locale: "tr-TR", isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  await login(page, s.buyerEmail);
+  await page.goto(`/chat/${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Ürün hâlâ satışta, kargo ücretsiz.")).toBeVisible({ timeout: 30_000 });
+
+  // Gelen mesaja tepki
+  await longPress(page, "Ürün hâlâ satışta, kargo ücretsiz.");
+  await page.getByRole("button", { name: "Tepki ver 👍" }).last().click();
+  await expect.poll(async () => (await one<{ e: string }>(`select emoji as e from message_reactions where message_id='${s.sellerMessageId}' and user_id='${s.buyerId}'`))?.e, { timeout: 15_000 }).toBe("👍");
+  await expect(page.getByTestId("reaction-chips").first()).toBeVisible();
+
+  // Kendi mesajını gönder → düzenle
+  const box = page.getByTestId("message-composer").last();
+  await box.fill("Yarın 10 da gelirim");
+  await page.getByRole("button", { name: "Gönder" }).last().click();
+  await expect(page.getByText("Yarın 10 da gelirim", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  await longPress(page, "Yarın 10 da gelirim");
+  await page.getByRole("button", { name: "Düzenle" }).last().click();
+  await expect(page.getByTestId("edit-bar")).toBeVisible();
+  await box.fill("Yarın 11'de gelirim");
+  await page.getByRole("button", { name: "Gönder" }).last().click();
+  await expect.poll(async () => { const r = await one<{ b: string; e: boolean; n: number }>(`select body as b, edited_at is not null as e, (select count(*)::int from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}') as n from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' order by created_at desc limit 1`); return r ? `${r.b}|${r.e}|${r.n}` : ""; }, { timeout: 15_000 }).toBe("Yarın 11'de gelirim|true|1");
+  await expect(page.getByText("düzenlendi").first()).toBeVisible();
+  await expect(page.getByTestId("edit-bar")).toHaveCount(0);
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/telefon-duzenle-tepki.png" });
+  await ctx.close();
+});
+
+test("masaüstü: üzerine gel → tepki + düzenle; favoride fiyat alarmı", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("edtd");
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: "tr-TR" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  await login(page, s.buyerEmail);
+  await page.goto(`/messages?c=${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  const incoming = page.getByText("Ürün hâlâ satışta, kargo ücretsiz.", { exact: true }).last();
+  await expect(incoming).toBeVisible({ timeout: 30_000 });
+  await incoming.hover();
+  await page.getByRole("button", { name: "Tepki ver", exact: true }).first().click();
+  await page.getByRole("button", { name: "Tepki ver ❤️" }).first().click();
+  await expect.poll(async () => (await one<{ e: string }>(`select emoji as e from message_reactions where message_id='${s.sellerMessageId}' and user_id='${s.buyerId}'`))?.e, { timeout: 15_000 }).toBe("❤️");
+  // Çipe dokununca tepki kalkar
+  await page.getByTestId("reaction-chips").first().getByRole("button").first().click();
+  await expect.poll(async () => (await one<{ n: number }>(`select count(*)::int as n from message_reactions where message_id='${s.sellerMessageId}'`))?.n, { timeout: 15_000 }).toBe(0);
+
+  const box = page.getByTestId("message-composer").last();
+  await box.fill("Masaüstü ilk hali");
+  await box.press("Enter");
+  await page.waitForTimeout(2500);
+  const mine = page.getByText("Masaüstü ilk hali", { exact: true }).last();
+  await mine.hover();
+  await page.getByRole("button", { name: "Düzenle" }).first().click();
+  await expect(page.getByTestId("edit-bar")).toBeVisible();
+  await box.fill("Masaüstü düzeltilmiş");
+  await box.press("Enter");
+  await expect(page.getByText("Masaüstü düzeltilmiş", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("düzenlendi").first()).toBeVisible();
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-duzenle-tepki.png" });
+
+  // Favoride ilan başına fiyat alarmı (sunucu tercihi notify_price_drop_skip:<id>)
+  const lid = (await one<{ id: string }>(`select listing_id::text as id from conversations where id='${s.conversationId}'`))!.id;
+  await runSql(`insert into favorites (user_id, listing_id) values ('${s.buyerId}', '${lid}') on conflict do nothing`);
+  await page.goto("/favorites", { waitUntil: "domcontentloaded" });
+  const bell = page.getByTestId("fav-price-alert").first();
+  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await bell.click();
+  await expect.poll(async () => (await one<{ v: string | null }>(`select preferences->>'notify_price_drop_skip:${lid}' as v from profiles where id='${s.buyerId}'`))?.v, { timeout: 15_000 }).toBe("true");
+  await bell.click();
+  await expect.poll(async () => (await one<{ v: string | null }>(`select preferences->>'notify_price_drop_skip:${lid}' as v from profiles where id='${s.buyerId}'`))?.v, { timeout: 15_000 }).toBe("false");
+  await ctx.close();
+});

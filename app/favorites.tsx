@@ -33,7 +33,7 @@ function FavoritesScreenInner() {
   const { language } = useLanguage();
   const { width } = useWindowDimensions();
   const isWideWeb = useIsWideWeb();
-  const { currentUser, favorites, findUser, listings, refreshUserData, removeFavorites, setFavoriteCollection } = useStore();
+  const { currentUser, favorites, findUser, listings, refreshUserData, removeFavorites, setFavoriteCollection, savePreferences } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
   const [query, setQuery] = useState("");
   const [favTab, setFavTab] = useState<"all" | "open" | "highcomm" | "near" | "recent">("all");
@@ -55,6 +55,15 @@ function FavoritesScreenInner() {
   const myFavs = favorites.filter((favorite) => favorite.userId === currentUser.id);
   // listingId → koleksiyon eşlemesi + kullanıcının koleksiyon adları (distinct, boş hariç).
   const favColMap = new Map(myFavs.map((f) => [f.listingId, f.collection]));
+  // İlan başına fiyat alarmı: varsayılan AÇIK; kapatılınca sunucu bu ilanın fiyat-düştü bildirimini yazmaz.
+  const prefs = (currentUser.preferences ?? {}) as Record<string, unknown>;
+  const priceAlertsGloballyOff = prefs.notify_all_off === true || prefs.notify_listings === false || prefs.notify_type_price_drop === false;
+  const priceAlertOn = (id: string) => !priceAlertsGloballyOff && prefs[`notify_price_drop_skip:${id}`] !== true;
+  const togglePriceAlert = (id: string) => {
+    if (priceAlertsGloballyOff) { showToast(translateCopy("Fiyat bildirimleri ayarlardan kapalı", language)); return; }
+    const turnOn = !priceAlertOn(id);
+    void savePreferences({ [`notify_price_drop_skip:${id}`]: !turnOn }).then((ok) => showToast(ok ? translateCopy(turnOn ? "Fiyat düşünce haber vereceğiz" : "Bu ilan için fiyat alarmı kapatıldı", language) : translateCopy("Tercih kaydedilemedi", language)));
+  };
   const collections = Array.from(new Set(myFavs.map((f) => f.collection).filter((c): c is string => Boolean(c))));
   // Öneri emojili koleksiyon şablonları (yeni koleksiyon oluştururken tek-dokunuş).
   const COLLECTION_SUGGESTIONS = ["🚗 Araçlar", "🏠 Emlak", "📱 Elektronik", "🐎 Hayvanlar", "🛋️ Ev & Yaşam", "🎯 Fırsatlar"];
@@ -302,7 +311,7 @@ function FavoritesScreenInner() {
             ) : (
               <>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
-                  {filtered.slice(0, visibleCount).map((listing, index) => <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} eager={index < 4} />)}
+                  {filtered.slice(0, visibleCount).map((listing, index) => <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} eager={index < 4} />)}
                 </View>
                 {filtered.length > visibleCount ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Daha fazla göster", language)} onPress={() => setVisibleCount((c) => c + PAGE * 2)} style={({ pressed }) => ({ alignItems: "center", alignSelf: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, opacity: pressed ? 0.7 : 1, paddingHorizontal: 18, paddingVertical: 10 })}>
@@ -439,7 +448,7 @@ function FavoritesScreenInner() {
 
       <View style={{ alignItems: "flex-start", flexDirection: "row", flexWrap: "wrap", gap }}>
         {visibleListings.slice(0, visibleCount).map((listing) =>
-          listing ? <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} /> : null
+          listing ? <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} /> : null
         )}
       </View>
       {visibleListings.length > visibleCount ? (

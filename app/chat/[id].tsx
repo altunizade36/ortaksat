@@ -43,6 +43,8 @@ import type { Message } from "@/lib/types";
 import { useForegroundRefresh } from "@/lib/use-foreground-refresh";
 import { useStore } from "@/lib/use-store";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
+import { EditComposerBar, EditedTag, ReactionChips } from "@/components/message-parts";
+import { useMessageReactions, type Reaction } from "@/lib/use-message-reactions";
 import { AttachSheet, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
 import { MessageText } from "@/components/message-text";
 import { getChatDraft, saveChatDraft } from "@/lib/chat-drafts";
@@ -73,7 +75,7 @@ function ChatScreenInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { currentUser, accountLoaded, findConversation, findListing, findUser, markConversationRead, messages, partnerships, refreshUserData, reportUser, sendConversationMessage, retryMessage, unsendMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
+  const { currentUser, accountLoaded, findConversation, findListing, findUser, markConversationRead, messages, partnerships, refreshUserData, reportUser, sendConversationMessage, retryMessage, unsendMessage, editMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
   // Taslak sohbet başına kalıcı: sohbetten çıkıp dönünce yazdığın metin yerinde durur.
   const [body, setBody] = useState(() => getChatDraft(currentUser.id, findConversation(String(id))?.id ?? String(id)));
   const [attachOpen, setAttachOpen] = useState(false);
@@ -81,6 +83,7 @@ function ChatScreenInner() {
   // Yanıtlanan mesaj (yazı kutusunun üstünde şerit) ve uzun basılan mesaj (eylem sayfası).
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [actionMsg, setActionMsg] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
   const { muted, starred, toggleMute, toggleStar } = useInboxPrefs(currentUser.id);
   // YAZI KUTUSU BÜYÜMESİ (web): tarayıcıda çok satırlı kutu kendiliğinden uzamaz; iki satırdan uzun mesajda yalnız
   // son satır görünüyordu. İçerik yüksekliği ölçülür (44–120 px); kutu boşalınca (gönderim sonrası) tek satıra döner.
@@ -159,6 +162,7 @@ function ChatScreenInner() {
   // Sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
   const older = useOlderMessages(conversationId, conversationMessages);
   const unreadMarkerId = useUnreadMarker(conversationId, conversationMessages, currentUser.id);
+  const reactions = useMessageReactions(conversationId, currentUser.id);
 
   if (isWideWeb) {
     return (
@@ -200,6 +204,13 @@ function ChatScreenInner() {
     // aynı mesajı iki kez göndermesin.
     // Askıdaki hesap: sebep composer üstündeki bantta duruyor; taslağı silme, boşuna deneme.
     if (!text || sendingRef.current || isSuspended) return;
+    if (editing) {
+      // Düzenleme kipinde gönder = mevcut mesajı güncelle (yeni mesaj yazılmaz).
+      const target = editing;
+      sendingRef.current = true;
+      void editMessage(target.id, text).then((ok) => { if (ok) { setEditing(null); setBody(""); showToast(translateCopy("Mesaj düzenlendi", language)); } }).finally(() => { sendingRef.current = false; });
+      return;
+    }
     sendingRef.current = true;
     setBody("");
     // Reddedilirse (askıda/rate-limit/kapalı konuşma) metni GERİ YÜKLE → sessiz kayıp yok;
@@ -370,7 +381,7 @@ function ChatScreenInner() {
         ) : null}
         {/* PERF: baloncuklar memo'lu ayrı bileşende → composer'a her tuş vuruşunda (body
             state) TÜM mesaj listesi yeniden çizilmez; yalnız mesajlar değişince çizilir. */}
-        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} unreadMarkerId={unreadMarkerId} />
+        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} unreadMarkerId={unreadMarkerId} reactions={reactions.byMessage} onReact={reactions.toggle} />
         <ConversationOfferCard key={currentConversation.id} conversation={currentConversation} listing={listing} />
       </ScrollView>
         {/* "En alta in" FAB — yalnız yukarı kaydırıldığında; yukarıdayken yeni mesaj
@@ -451,7 +462,12 @@ function ChatScreenInner() {
         </View>
       ) : (
       <>
-      {replyTo ? (
+      {editing ? (
+        <View style={{ backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, paddingHorizontal: 10, paddingTop: 8 }}>
+          <EditComposerBar original={editing} onCancel={() => { setEditing(null); setBody(""); }} />
+        </View>
+      ) : null}
+      {replyTo && !editing ? (
         <View style={{ backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, paddingHorizontal: 10, paddingTop: 8 }}>
           <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : otherUser?.name ?? translateCopy("Kullanıcı", language)} onCancel={() => setReplyTo(null)} />
         </View>
@@ -494,7 +510,10 @@ function ChatScreenInner() {
         message={actionMsg}
         meId={currentUser.id}
         onClose={() => setActionMsg(null)}
-        onReply={(m) => setReplyTo(m)}
+        onReply={(m) => { setEditing(null); setReplyTo(m); }}
+        onEdit={(m) => { setReplyTo(null); setEditing(m); setBody(m.body); }}
+        onReact={(m, e) => void reactions.toggle(m.id, e)}
+        myReaction={actionMsg ? reactions.byMessage.get(actionMsg.id)?.find((r) => r.userId === currentUser.id)?.emoji : undefined}
         onUnsend={(m) => { void unsendMessage(m.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === m.id) setReplyTo(null); }}
       />
 
@@ -519,8 +538,10 @@ function ChatScreenInner() {
 
 // Mesaj baloncukları — memo'lu: yalnız `messages`/`currentUserId`/`language` değişince
 // yeniden çizilir (composer yazarken parent re-render'ından etkilenmez → akıcı yazım).
-const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress, unreadMarkerId }: {
+const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress, unreadMarkerId, reactions, onReact }: {
   unreadMarkerId?: string;
+  reactions: Map<string, Reaction[]>;
+  onReact: (messageId: string, emoji: string) => void;
   messages: Message[];
   currentUserId: string;
   otherName: string;
@@ -572,6 +593,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
                 ) : null}
                 {lastOfGroup ? (
                   <View style={{ alignItems: "center", alignSelf: "flex-end", flexDirection: "row", gap: 3, marginTop: 3, paddingHorizontal: message.attachmentType === "image" ? 8 : 0, paddingBottom: message.attachmentType === "image" ? 4 : 0 }}>
+                    {message.editedAt && !message.deletedAt ? <EditedTag mine={mine} /> : null}
                     <Text selectable style={{ color: mine ? "#DCE7F7" : colors.muted, fontSize: 10, fontWeight: "700" }}>
                       {chatMsgTime(message.createdAt) || shortDate(message.createdAt)}
                     </Text>
@@ -581,6 +603,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
                   </View>
                 ) : null}
               </Pressable>
+              <ReactionChips reactions={reactions.get(message.id)} meId={currentUserId} mine={mine} onToggle={(e) => onReact(message.id, e)} />
               {mine && message.status === "failed" ? (
                 <Pressable accessibilityRole="button" onPress={() => onRetry(message.id)} style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 3, marginTop: 3, opacity: pressed ? 0.7 : 1 })}>
                   <MaterialCommunityIcons name="refresh" size={12} color={colors.accent} />
@@ -593,7 +616,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
       })}
     </>
   );
-}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName && a.unreadMarkerId === b.unreadMarkerId);
+}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName && a.unreadMarkerId === b.unreadMarkerId && a.reactions === b.reactions);
 
 function chatMsgTime(createdAt: string) {
   const m = /\d{2}:\d{2}/.exec(createdAt);

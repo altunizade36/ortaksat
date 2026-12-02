@@ -72,6 +72,7 @@ import {
   makeUuid,
   markConversationReadLive,
   unsendMessageLive,
+  editMessageLive,
   deleteFavorites,
   deleteNotificationsLive,
   markNotificationReadLive,
@@ -423,6 +424,8 @@ type AppStore = {
   retryMessage: (messageId: string) => void;
   /** Gönderilen mesajı geri al (yalnız kendi mesajın, 15 dk içinde). Başarısızsa sebebi toast/şeritte söyler. */
   unsendMessage: (messageId: string) => Promise<boolean>;
+  /** Kendi mesajını düzenle (15 dk içinde). Başarısızsa sebebi şeritte söyler. */
+  editMessage: (messageId: string, body: string) => Promise<boolean>;
   markConversationRead: (conversationId: string) => void;
   markNotificationRead: (notificationId: string) => Promise<boolean>;
   /** Kullanıcının tüm okunmamış bildirimlerini TEK istekle okundu yapar; başarısızsa geri alır ve false döner. */
@@ -1127,7 +1130,8 @@ export function StoreProvider({ children }: PropsWithChildren) {
             attachmentType: row.attachment_type ?? undefined,
             attachmentName: row.attachment_name ?? undefined,
             replyToId: row.reply_to_id ?? undefined,
-            deletedAt: row.deleted_at ?? undefined
+            deletedAt: row.deleted_at ?? undefined,
+            editedAt: row.edited_at ?? undefined
           };
           setMessages((items) => {
             const idx = items.findIndex((item) => item.id === message.id);
@@ -2944,6 +2948,19 @@ export function StoreProvider({ children }: PropsWithChildren) {
         }
         const stamp = new Date().toISOString();
         setMessages((items) => items.map((m) => (m.id === messageId ? { ...m, body: "", attachmentUrl: undefined, attachmentType: undefined, attachmentName: undefined, deletedAt: stamp } : m)));
+        return true;
+      },
+      async editMessage(messageId, body) {
+        const msg = messages.find((m) => m.id === messageId);
+        const text = body.trim();
+        if (!msg || msg.senderId !== currentUser.id || msg.deletedAt) return false;
+        if (text === msg.body) return true;
+        const result = liveUser ? await editMessageLive(messageId, text) : "ok";
+        if (result !== "ok") {
+          setSyncError(result === "expired" ? "Mesajlar yalnız gönderildikten sonraki 15 dakika içinde düzenlenebilir." : result === "objectionable" ? "Mesajın uygunsuz ifade içeriyor. Düzenleyip yeniden dene." : result === "empty" ? "Mesaj boş bırakılamaz." : "Mesaj düzenlenemedi. Lütfen tekrar dene.");
+          return false;
+        }
+        setMessages((items) => items.map((m) => (m.id === messageId ? { ...m, body: text, editedAt: new Date().toISOString() } : m)));
         return true;
       },
       markConversationRead(conversationId) {

@@ -1736,6 +1736,14 @@ export async function unsendMessageLive(messageId: string): Promise<UnsendResult
   return (typeof data === "string" ? data : "error") as UnsendResult;
 }
 
+/** Mesajı düzenle (yalnız gönderen, 15 dk). Yanıt: ok | expired | forbidden | deleted | empty | objectionable | not_found | auth. */
+export async function editMessageLive(messageId: string, body: string): Promise<string> {
+  if (!supabase) return "ok";
+  const { data, error } = await supabase.rpc("edit_message", { p_message_id: messageId, p_body: body });
+  if (error) { console.warn("edit_message failed", error); return "error"; }
+  return typeof data === "string" ? data : "error";
+}
+
 /** Sohbet tercihleri (sabitle / arşiv / sessiz) — kullanıcıya özel, cihazlar arası. */
 export type ConversationPrefRow = { conversationId: string; pinned: boolean; archived: boolean; muted: boolean };
 export async function fetchConversationPrefs(): Promise<ConversationPrefRow[] | null> {

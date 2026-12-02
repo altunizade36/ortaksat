@@ -19,7 +19,7 @@ import type { Listing, User } from "@/lib/types";
 
 type StatusTone = "success" | "accent" | "info" | "dark" | "gold";
 
-function ListingCardBase({ listing, owner, width, priceNote, refCode, onCollection, collectionOn, eager }: { listing: Listing; owner?: User; width?: number; priceNote?: { text: string; down: boolean }; refCode?: string; onCollection?: () => void; collectionOn?: boolean; eager?: boolean }) {
+function ListingCardBase({ listing, owner, width, priceNote, refCode, onCollection, collectionOn, onPriceAlert, priceAlertOn, eager }: { listing: Listing; owner?: User; width?: number; priceNote?: { text: string; down: boolean }; refCode?: string; onCollection?: () => void; collectionOn?: boolean; onPriceAlert?: () => void; priceAlertOn?: boolean; eager?: boolean }) {
   // Ortak vitrininden gelen kartlar ref TAŞIR → ilan detay URL'den atfı yakalar (URL-garantili
   // first-touch; localStorage silinse/engellense bile ortak kredisi kaybolmaz). c=shop kanal ölçümü.
   const cardHref = refCode ? `/listing/${listing.id}?ref=${encodeURIComponent(refCode)}&c=shop` : `/listing/${listing.id}`;
@@ -73,6 +73,8 @@ function ListingCardBase({ listing, owner, width, priceNote, refCode, onCollecti
           bu düğme; eskiden 412 dp'den dar telefonlarda (ve dikey tablette) hiç çıkmıyordu. Geniş kartta yeri
           aynı (kalbin solunda); dar kartta kalbin ALTINDA durur (30 px, fotoğrafın içinde kalır). */}
       {onCollection ? <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Koleksiyona ekle", language)} onPress={onCollection} hitSlop={compact ? { top: 2, bottom: 7, left: 7, right: 7 } : undefined} style={{ position: "absolute", right: compact ? 6 : 78, top: compact ? 40 : 6, width: 30, height: 30, borderRadius: 15, backgroundColor: collectionOn ? colors.primarySoft : "#FFFFFFE6", alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name={collectionOn ? "folder" : "folder-outline"} size={15} color={colors.primaryDark}/></Pressable> : null}
+      {/* Favoriler: ilan başına fiyat-düşüşü alarmı (sunucu notify_price_drop_skip:<id> tercihini okur). */}
+      {onPriceAlert ? <Pressable testID="fav-price-alert" accessibilityRole="switch" accessibilityState={{ checked: !!priceAlertOn }} accessibilityLabel={priceAlertOn ? translateCopy("Fiyat düşüş alarmı açık", language) : translateCopy("Fiyat düşüş alarmı kapalı", language)} onPress={onPriceAlert} hitSlop={compact ? { top: 2, bottom: 7, left: 7, right: 7 } : undefined} style={{ position: "absolute", right: compact ? 6 : 114, top: compact ? 74 : 6, width: 30, height: 30, borderRadius: 15, backgroundColor: priceAlertOn ? colors.primarySoft : "#FFFFFFE6", alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name={priceAlertOn ? "bell-ring-outline" : "bell-off-outline"} size={15} color={priceAlertOn ? colors.primaryDark : colors.muted}/></Pressable> : null}
     </> : null}
   </View>;
 }

@@ -857,7 +857,8 @@ export async function loadAccountSnapshot(userId: string): Promise<AccountSnapsh
       attachmentType: row.attachment_type ?? undefined,
       attachmentName: row.attachment_name ?? undefined,
       replyToId: row.reply_to_id ?? undefined,
-      deletedAt: row.deleted_at ?? undefined
+      deletedAt: row.deleted_at ?? undefined,
+      editedAt: row.edited_at ?? undefined
     })),
     notifications: (notificationsResult.data ?? []).map((row) => ({
       id: row.id,
@@ -1081,7 +1082,7 @@ export async function respondToPartnerApplication(applicationId: string, action:
 
 // ── Sayfalı geçmiş (hesap özeti yalnız son 1000 mesaj / 200 bildirim getirir) ─────────────────────
 // Yoğun kullanıcıda eski sohbetin geçmişi ve eski bildirimler hiç yüklenmiyordu ("Henüz mesaj yok").
-type PagedMessageRow = { id: string; conversation_id: string | null; listing_id: string; sender_id: string; receiver_id: string; body: string; created_at: string; read: boolean; attachment_url?: string | null; attachment_type?: "image" | "file" | null; attachment_name?: string | null; reply_to_id?: string | null; deleted_at?: string | null };
+type PagedMessageRow = { id: string; conversation_id: string | null; listing_id: string; sender_id: string; receiver_id: string; body: string; created_at: string; read: boolean; attachment_url?: string | null; attachment_type?: "image" | "file" | null; attachment_name?: string | null; reply_to_id?: string | null; deleted_at?: string | null; edited_at?: string | null };
 
 /** Bir sohbetin `before` damgasından ESKİ mesajlarını (en yeniden geriye) getirir. null = ağ/RLS hatası. */
 export async function fetchConversationMessages(conversationId: string, before?: string, limit = 50): Promise<{ messages: Message[]; hasMore: boolean } | null> {
@@ -1105,6 +1106,7 @@ export async function fetchConversationMessages(conversationId: string, before?:
     attachmentName: row.attachment_name ?? undefined,
     replyToId: row.reply_to_id ?? undefined,
     deletedAt: row.deleted_at ?? undefined,
+    editedAt: row.edited_at ?? undefined,
   }));
   return { messages: page, hasMore: rows.length > limit };
 }

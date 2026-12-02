@@ -276,6 +276,8 @@ export type Message = {
   replyToId?: string;
   /** Gönderen geri aldıysa (unsend_message): metin/ek boşaltılmıştır, baloncuk "geri alındı" çizilir. */
   deletedAt?: string;
+  /** Gönderen 15 dk içinde düzenlediyse (edit_message). */
+  editedAt?: string;
   // Yalnız istemci: gönderim başarısızsa "failed" (DB'ye yazılmaz). Tekrar-dene UX'i için.
   status?: "failed";
 };

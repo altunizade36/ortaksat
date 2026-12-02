@@ -44,7 +44,8 @@ import { searchKey, shortDate } from "@/lib/locale";
 import { displayText } from "@/lib/text";
 import type { Conversation, Lead, Message, Partnership } from "@/lib/types";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
-import { AttachSheet, ConversationActionSheet, ConversationFlags, HoverMessageActions, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
+import { useMessageReactions } from "@/lib/use-message-reactions";
+import { AttachSheet, ConversationActionSheet, ConversationFlags, EditComposerBar, EditedTag, HoverMessageActions, MessageActionSheet, ReactionChips, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
 import { MessageText } from "@/components/message-text";
 import { getChatDraft, saveChatDraft, useChatDrafts } from "@/lib/chat-drafts";
 import { usePeerPresence } from "@/lib/use-peer-presence";
@@ -121,7 +122,7 @@ const sourceLabels: Record<Lead["source"], string> = {
 };
 
 function MessagesScreenInner() {
-  const { conversations, currentUser, findConversation, findListing, findUser, leads, markConversationRead, messages, partnerships, refreshUserData, sales, sendConversationMessage, retryMessage, unsendMessage, isUserBlocked, blockUser, unblockUser, isSuspended, isFollowing, toggleFollow: toggleSellerFollow } = useStore();
+  const { conversations, currentUser, findConversation, findListing, findUser, leads, markConversationRead, messages, partnerships, refreshUserData, sales, sendConversationMessage, retryMessage, unsendMessage, editMessage, isUserBlocked, blockUser, unblockUser, isSuspended, isFollowing, toggleFollow: toggleSellerFollow } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
   // Sekme ön plana dönünce mesajları tazele (WS askıdayken kaçan yanıtları getirir).
   useForegroundRefresh(refreshUserData);
@@ -144,6 +145,7 @@ function MessagesScreenInner() {
   const [showArchived, setShowArchived] = useState(false);
   // Yanıtlanan mesaj (sohbet değişince sıfırlanır), uzun basılan mesaj / sohbet satırı, üzerine gelinen baloncuk.
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
   const [actionMsg, setActionMsg] = useState<Message | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; title: string } | null>(null);
   const [hoverMsgId, setHoverMsgId] = useState<string | null>(null);
@@ -277,11 +279,16 @@ function MessagesScreenInner() {
     deskNearBottomRef.current = true;
     deskScrollRef.current?.scrollToEnd({ animated: false });
     setReplyTo(null);
+    setEditing(null);
   }, [selectedId]);
 
   // Seçili sohbetin sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
   const selectedMessages = useMemo(() => (selectedConversation ? messages.filter((m) => m.conversationId === selectedConversation.id) : []), [messages, selectedConversation]);
   const older = useOlderMessages(selectedConversation?.id, selectedMessages);
+  const reactions = useMessageReactions(selectedConversation?.id, currentUser.id);
+  const startEdit = (m: Message) => { setReplyTo(null); setEditing(m); setDraft(m.body); };
+  const startReply = (m: Message) => { setEditing(null); setReplyTo(m); };
+  const myReactionOf = (id: string) => reactions.byMessage.get(id)?.find((r) => r.userId === currentUser.id)?.emoji;
   const unreadMarkerId = useUnreadMarker(selectedConversation?.id, useMemo(() => selectedMessages.slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt)), [selectedMessages]), currentUser.id);
   const presence = usePeerPresence(selectedOtherId);
 
@@ -328,6 +335,12 @@ function MessagesScreenInner() {
       const text = draft.trim();
       // Askıdaki hesap: sebep composer üstündeki bantta duruyor; taslağı silme, boşuna deneme.
       if (!activeConversation || !text || sendingDraftRef.current || isSuspended) return;
+      if (editing) {
+        const target = editing;
+        sendingDraftRef.current = true;
+        void editMessage(target.id, text).then((ok) => { if (ok) { setEditing(null); setDraft(""); showToast(translateCopy("Mesaj düzenlendi", language)); } }).finally(() => { sendingDraftRef.current = false; });
+        return;
+      }
       sendingDraftRef.current = true;
       setDraft("");
       // Reddedilirse (hız-limiti/askı/kapalı/engel) metni GERİ YÜKLE — mobil sohbette olduğu gibi
@@ -534,7 +547,7 @@ function MessagesScreenInner() {
                           ) : null}
                           {/* Balon + "tekrar dene" DİKEY yığın: eskiden tekrar-dene balonun YANINDA (satırda)
                               duruyordu → uzun mesajda %78 balon + etiket satırı taşırıyordu. */}
-                          {mine ? <HoverMessageActions message={m} meId={currentUser.id} visible={hoverMsgId === m.id} onReply={setReplyTo} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); }} /> : null}
+                          {mine ? <HoverMessageActions message={m} meId={currentUser.id} visible={hoverMsgId === m.id} onReply={startReply} onEdit={startEdit} onReact={(x, e) => void reactions.toggle(x.id, e)} myReaction={myReactionOf(m.id)} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); if (editing?.id === x.id) { setEditing(null); setDraft(""); } }} /> : null}
                           <View style={{ alignItems: mine ? "flex-end" : "flex-start", flexShrink: 1, maxWidth: "78%", minWidth: 0 }}>
                           <Pressable testID="chat-bubble" onLongPress={() => setActionMsg(m)} delayLongPress={320} style={{ backgroundColor: m.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "100%", overflow: "hidden", paddingHorizontal: m.attachmentType === "image" ? 4 : 13, paddingVertical: m.attachmentType === "image" ? 4 : 9 }}>
                             {m.deletedAt ? <UnsentBody mine={mine} /> : null}
@@ -548,6 +561,7 @@ function MessagesScreenInner() {
                             {m.body ? <MessageText text={m.body} mine={mine} style={{ color: mine ? "#FFFFFF" : colors.ink, fontSize: 13.5, fontWeight: "500", lineHeight: 19, paddingHorizontal: m.attachmentType === "image" ? 9 : 0, paddingTop: m.attachmentType === "image" ? 5 : 0 }} /> : null}
                             {lastOfGroup ? (
                               <View style={{ alignItems: "center", alignSelf: "flex-end", flexDirection: "row", gap: 3, marginTop: 3, paddingHorizontal: m.attachmentType === "image" ? 9 : 0, paddingBottom: m.attachmentType === "image" ? 4 : 0 }}>
+                                {m.editedAt && !m.deletedAt ? <EditedTag mine={mine} /> : null}
                                 <Text style={{ color: mine ? "#DCE7F7" : colors.muted, fontSize: 10, fontWeight: "700" }}>{msgTime(m.createdAt)}</Text>
                                 {mine ? (m.status === "failed"
                                   ? <MaterialCommunityIcons name="alert-circle" size={13} color="#FFD9D0" />
@@ -555,6 +569,7 @@ function MessagesScreenInner() {
                               </View>
                             ) : null}
                           </Pressable>
+                          <ReactionChips reactions={reactions.byMessage.get(m.id)} meId={currentUser.id} mine={mine} onToggle={(e) => void reactions.toggle(m.id, e)} />
                           {mine && m.status === "failed" ? (
                             <Pressable accessibilityRole="button" onPress={() => retryMessage(m.id)} style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 3, marginTop: 3, opacity: pressed ? 0.7 : 1 })}>
                               <MaterialCommunityIcons name="refresh" size={12} color={colors.accent} />
@@ -562,7 +577,7 @@ function MessagesScreenInner() {
                             </Pressable>
                           ) : null}
                           </View>
-                          {!mine ? <HoverMessageActions message={m} meId={currentUser.id} visible={hoverMsgId === m.id} onReply={setReplyTo} onUnsend={() => undefined} /> : null}
+                          {!mine ? <HoverMessageActions message={m} meId={currentUser.id} visible={hoverMsgId === m.id} onReply={startReply} onReact={(x, e) => void reactions.toggle(x.id, e)} myReaction={myReactionOf(m.id)} onUnsend={() => undefined} /> : null}
                         </View>
                       </View>
                     );
@@ -608,7 +623,8 @@ function MessagesScreenInner() {
                     </View>
                   ) : (
                   <>
-                  {replyTo ? <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} onCancel={() => setReplyTo(null)} /> : null}
+                  {editing ? <EditComposerBar original={editing} onCancel={() => { setEditing(null); setDraft(""); }} /> : null}
+                  {replyTo && !editing ? <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} onCancel={() => setReplyTo(null)} /> : null}
                   <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8 }}>
                     <Pressable testID="chat-attach" accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Ek gönder", language)} onPress={() => setAttachOpen(true)} disabled={attachments.busy} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>{attachments.busy ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="paperclip" size={20} color={colors.muted} />}</Pressable>
                     <TextInput testID="message-composer" maxLength={4000} value={draft} onChangeText={(text) => { setDraft(text); notifyTyping(); }} multiline numberOfLines={1} accessibilityLabel={translateCopy("Mesaj yaz…", language)} placeholder={attachments.progress ?? translateCopy("Mesaj yaz…", language)} placeholderTextColor={colors.muted} onKeyPress={onComposerKeyPress} onContentSizeChange={(e) => setComposerHeight(Math.max(44, Math.min(120, Math.ceil(e.nativeEvent.contentSize.height) + 2)))} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 22, borderWidth: 1, color: colors.ink, flex: 1, fontSize: 14, maxHeight: 120, minHeight: 44, minWidth: 0, paddingHorizontal: 16, paddingVertical: 12, height: composerHeight }} />
@@ -696,7 +712,7 @@ function MessagesScreenInner() {
             </View>
           ) : null}
         </View>
-        <MessageActionSheet message={actionMsg} meId={currentUser.id} onClose={() => setActionMsg(null)} onReply={setReplyTo} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); }} />
+        <MessageActionSheet message={actionMsg} meId={currentUser.id} onClose={() => setActionMsg(null)} onReply={startReply} onEdit={startEdit} onReact={(x, e) => void reactions.toggle(x.id, e)} myReaction={actionMsg ? myReactionOf(actionMsg.id) : undefined} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); }} />
         {conversationSheet}
         <AttachSheet visible={attachOpen} showCamera={false} onClose={() => setAttachOpen(false)} onPick={(src) => void attachFrom(src)} />
         <Modal visible={lightboxUri !== null} transparent animationType="fade" onRequestClose={() => setLightboxUri(null)}>
