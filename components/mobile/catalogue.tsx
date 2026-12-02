@@ -29,6 +29,7 @@ import { useSavedSearches } from "@/lib/saved-searches";
 import { restoreMobileSearch } from "@/lib/mobile-saved-search";
 import { MobileCategorySelect } from "./category-select";
 import { MobileBottomNav, MobileButton, MobileCard, MobileChip, MobileField, MobileScreen, MobileSelect, SectionLabel, IconButton, fitPillText, mobile, ms, useMobileLayout } from "./ui";
+import { CategorySearchPanel } from "@/components/category-search-panel";
 
 const sorting = ["Önerilen", "En yeni", "Fiyat: düşükten yükseğe", "Fiyat: yüksekten düşüğe", "En yüksek komisyon"];
 export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbed?: boolean }) {
@@ -181,6 +182,8 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
   return <>
     <MobileScreen onBack={goBack} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={mobile.teal} colors={[mobile.teal]} />} onEndReached={reachEnd} title={label} right={<IconButton name="heart-outline" label="Favoriler" onPress={() => router.push("/favorites")} />} bottom={tabbed ? undefined : <MobileBottomNav />} contentStyle={{ paddingHorizontal: 12 }}>
       {trail.length > 1 && <Text testID="category-breadcrumb" numberOfLines={1} accessibilityLabel={trail.map(n => n.label).join(" / ")} style={[ms.muted, { fontSize: 11, marginBottom: 6 }]}>{trail.map(n => n.label).join(" / ")}</Text>}
+      {/* Ana kategori (ve ilk alt dal) sayfasında Sahibinden tarzı arama paneli — web kategori sayfasıyla aynı bileşen. */}
+      {trail.length >= 1 && trail.length <= 2 && !query && trail[0].label !== "Arayanlar / Talep İlanları" ? <View style={{ marginBottom: 12 }}><CategorySearchPanel key={trail.map(n => n.key).join(">")} trailKeys={trail.map(n => n.key)} /></View> : null}
       {related.length > 0 && <HorizontalScroll testID="category-related" showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 6, paddingBottom: 10 }}><Text style={[ms.muted, { fontSize: 11 }]}>İlgili kategoriler:</Text>{related.map(n => <MobileChip key={n.slug} label={n.label} onPress={() => chooseCategory(categoryTrail(categoryTree, n.slug))} />)}</HorizontalScroll>}
       <View style={[ms.row, { borderWidth: 1, borderColor: mobile.line, borderRadius: 12, backgroundColor: "white", paddingLeft: 10, marginBottom: 12 }]}>
         <Icon name="magnify" size={21} color={mobile.muted} />

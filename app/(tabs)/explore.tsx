@@ -460,7 +460,7 @@ function ExploreScreenLegacy() {
   if (stockFilter) activeChips.push({ key: "stock", label: stockFilter === "in" ? "Stokta var" : "Az stok", onRemove: () => setStockFilter("") });
   if (onlyVerified) activeChips.push({ key: "ver", label: "Onaylı satıcı", onRemove: () => setOnlyVerified(false) });
   if (statusOpen) activeChips.push({ key: "open", label: "Ortaklığa açık", onRemove: () => setStatusOpen(false) });
-  if (catPath.length) activeChips.push({ key: "cat", label: catPath[catPath.length - 1], onRemove: clearCatFilter });
+  if (catPath.length) activeChips.push({ key: "cat", label: catNode?.label ?? catPath[catPath.length - 1], onRemove: clearCatFilter });
   if (sortMode !== "recommended") activeChips.push({ key: "sort", label: `Sırala: ${SORT_LABELS[sortMode]}`, onRemove: () => setSortMode("recommended") });
   // Kategori-özel facet (Yakıt=Dizel…) + sayısal aralık (Km 0–100000) seçimleri de
   // kaldırılabilir çip olarak görünsün (eskiden yalnız panelde vardı, geri alması zordu).
@@ -733,7 +733,10 @@ function ExploreScreenLegacy() {
   const renderCatFilter = () => {
     // Mobilde: kategori seçili değilken varsayılan KAPALI (başlığa dokun → aç).
     // Masaüstünde ve kategori seçiliyken HER ZAMAN açık.
-    const collapsible = !isWideWeb && catPath.length === 0;
+    // Mobilde HER ZAMAN katlanabilir ve varsayılan kapalı: kategori seçiliyken (ör. panelden "Ara" ile gelince)
+    // alt kategori + m²/salon/… alanları ekranı kaplayıp ilanları görünmez yapıyordu. Kapalıyken seçili yol tek
+    // satır görünür (bağlam kaybolmaz), ilanlar hemen altta.
+    const collapsible = !isWideWeb;
     const bodyOpen = !collapsible || catFilterOpen;
     return (
     <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, gap: bodyOpen ? 10 : 0, marginBottom: 12, marginHorizontal: isWideWeb ? 0 : padding, padding: 14 }}>
@@ -747,6 +750,12 @@ function ExploreScreenLegacy() {
         {catPath.length > 0 ? <Pressable onPress={clearCatFilter} hitSlop={8}><Text style={{ color: colors.primary, fontSize: 12, fontWeight: "900" }}>{translateCopy("Temizle", language)}</Text></Pressable> : null}
         {collapsible ? <MaterialCommunityIcons name={catFilterOpen ? "chevron-up" : "chevron-down"} size={18} color={colors.muted} /> : null}
       </Pressable>
+      {!bodyOpen && pathNodes.length ? (
+        <Pressable accessibilityRole="button" onPress={() => setCatFilterOpen(true)} style={{ marginTop: 6 }}>
+          <Text numberOfLines={1} style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{pathNodes.map((n) => translateCopy(n.label, language)).join(" › ")}</Text>
+          <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", marginTop: 2 }}>{translateCopy("Alt kategori ve detaylı filtreler için dokun", language)}</Text>
+        </Pressable>
+      ) : null}
       {!bodyOpen ? null : (<>
 
       {/* Breadcrumb: Tümü > Emlak > Konut > … (tıklayınca o seviyeye dön) */}

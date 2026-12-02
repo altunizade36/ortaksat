@@ -10,6 +10,7 @@ import { getFormSchema, resolveFormKey, type CategoryNode, type FieldDef } from 
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useIsWideWeb, useMounted } from "@/lib/layout";
 import { districtsOfProvince, provinces } from "@/lib/locations";
+import { isMobileApp } from "@/lib/mobile-app";
 import { useStore } from "@/lib/use-store";
 
 /**
@@ -93,6 +94,18 @@ export function CategorySearchPanel({ trailKeys }: { trailKeys: string[] }) {
   const resetBelowTab = () => { setL1Key(""); setL2Key(""); setFacets({}); setRanges({}); };
 
   function search() {
+    // UYGULAMA: liste ekranı MobileCatalogue — kategori adreste (/kategori/<en derin slug>), ölçütler `saved`
+    // (lib/mobile-saved-search biçimi) ile taşınır. Web: Keşfet'e cat/attr/num parametreleri.
+    if (isMobileApp) {
+      const deepest = path[path.length - 1];
+      const attrs: Record<string, string[]> = {};
+      for (const f of facetFields) if (facets[f.key]) attrs[f.key] = [facets[f.key]];
+      const rangesOut: Record<string, { min: string; max: string }> = {};
+      for (const f of rangeFields) { const r = ranges[f.key]; if (r && (r.min || r.max)) rangesOut[f.key] = { min: r.min ?? "", max: r.max ?? "" }; }
+      const saved = { mobile: { min: digits(minPrice), max: digits(maxPrice), loc: { provinceId: province?.id, districtId: province && district ? district.id : undefined }, attrs, ranges: rangesOut } };
+      router.push({ pathname: "/kategori/[slug]", params: { slug: deepest.slug, saved: JSON.stringify(saved) } } as never);
+      return;
+    }
     const params: Record<string, string> = { cat: path.map((n) => n.key).join(">") };
     if (province) params.province = province.slug;
     if (province && district) params.district = district.slug;
