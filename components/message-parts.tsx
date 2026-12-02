@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal, Platform, Pressable, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -228,4 +228,62 @@ export function ConversationFlags({ pinned, muted }: { pinned: boolean; muted: b
 /** Sabitlenenler üstte (kendi aralarında mevcut sıra korunur). */
 export function pinnedFirst<T extends { id: string }>(items: T[], pinned: Record<string, boolean>): T[] {
   return [...items.filter((c) => pinned[c.id]), ...items.filter((c) => !pinned[c.id])];
+}
+
+/** Ek kaynağı seçimi: galeri (çoklu) · kamera · PDF belge. */
+export function AttachSheet({ visible, showCamera = true, onClose, onPick }: { visible: boolean; showCamera?: boolean; onClose: () => void; onPick: (source: "library" | "camera" | "document") => void }) {
+  const { language } = useLanguage();
+  const insets = useSafeAreaInsets();
+  const rows: Array<{ key: "library" | "camera" | "document"; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; sub: string }> = [
+    { key: "library", icon: "image-multiple-outline", label: translateCopy("Galeriden fotoğraf", language), sub: translateCopy("En çok 5 fotoğraf seçebilirsin", language) },
+    ...(showCamera ? [{ key: "camera" as const, icon: "camera-outline" as const, label: translateCopy("Fotoğraf çek", language), sub: translateCopy("Ürünün şu anki hâlini gönder", language) }] : []),
+    { key: "document", icon: "file-pdf-box", label: translateCopy("Belge (PDF)", language), sub: translateCopy("Fatura, garanti belgesi… en fazla 10 MB", language) }
+  ];
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityLabel={translateCopy("Kapat", language)} onPress={onClose} style={{ backgroundColor: "rgba(10,17,25,0.45)", flex: 1, justifyContent: "flex-end" }}>
+        <Pressable onPress={() => undefined} style={{ alignSelf: "center", backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxWidth: 560, paddingBottom: Math.max(14, insets.bottom), paddingTop: 8, width: "100%" }}>
+          <View style={{ alignSelf: "center", backgroundColor: colors.line, borderRadius: 3, height: 5, marginBottom: 8, width: 40 }} />
+          <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "800", paddingBottom: 4, paddingHorizontal: 18 }}>{translateCopy("Ek gönder", language)}</Text>
+          {rows.map((row) => (
+            <Pressable key={row.key} testID={`attach-${row.key}`} accessibilityRole="button" accessibilityLabel={row.label} onPress={() => { onClose(); setTimeout(() => onPick(row.key), Platform.OS === "ios" ? 450 : 60); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : "transparent", flexDirection: "row", gap: 14, minHeight: 58, paddingHorizontal: 18 })}>
+              <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, height: 40, justifyContent: "center", width: 40 }}>
+                <MaterialCommunityIcons name={row.icon} size={22} color={colors.primaryDark} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "700" }}>{row.label}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{row.sub}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** "Okunmamış mesajlar" ayracı — sohbet açıldığında ilk okunmamış mesajın üstünde. */
+export function UnreadDivider() {
+  const { language } = useLanguage();
+  return (
+    <View testID="unread-divider" style={{ alignItems: "center", flexDirection: "row", gap: 8, marginVertical: 8 }}>
+      <View style={{ backgroundColor: colors.primary, flex: 1, height: 1, opacity: 0.4 }} />
+      <Text style={{ color: colors.primaryDark, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Okunmamış mesajlar", language)}</Text>
+      <View style={{ backgroundColor: colors.primary, flex: 1, height: 1, opacity: 0.4 }} />
+    </View>
+  );
+}
+
+/**
+ * Sohbet açıldığı andaki ilk okunmamış mesajın kimliği. Okundu işaretlenince kaybolmasın diye sohbet başına
+ * BİR KEZ yakalanır (sohbet değişince sıfırlanır).
+ */
+export function useUnreadMarker(conversationId: string | undefined, messages: Message[], meId: string): string | undefined {
+  const ref = useRef<{ cid?: string; id?: string; done: boolean }>({ done: false });
+  if (ref.current.cid !== conversationId) ref.current = { cid: conversationId, done: false };
+  if (!ref.current.done && messages.length) {
+    ref.current.done = true;
+    ref.current.id = messages.find((m) => m.receiverId === meId && !m.read)?.id;
+  }
+  return ref.current.id;
 }

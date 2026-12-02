@@ -1687,6 +1687,33 @@ export async function uploadMessageAttachment(uri: string, userId: string): Prom
 }
 
 
+/** Sohbete belge (PDF) yükle → "message-files" deposu (<kullanıcı>/<uuid>.pdf). Başarısızsa null. */
+export const MESSAGE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+export async function uploadMessageFile(uri: string, userId: string, mime: string): Promise<string | null> {
+  if (!supabase || !uuidPattern.test(userId) || !uri) return null;
+  if (mime !== "application/pdf") return null;
+  try {
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    if (!blob.size || blob.size > MESSAGE_FILE_MAX_BYTES) return null;
+    const path = `${userId}/${makeUuid()}.pdf`;
+    const { error } = await supabase.storage.from("message-files").upload(path, await storageBody(blob), { contentType: mime, upsert: false });
+    if (error) { console.warn("message file upload failed", error); return null; }
+    return supabase.storage.from("message-files").getPublicUrl(path).data.publicUrl;
+  } catch (e) {
+    console.warn("message file read failed", (e as Error)?.message);
+    return null;
+  }
+}
+
+/** Karşı tarafın son görülme zamanı (profiles.last_seen_at; giriş yapmış kullanıcıya açık). */
+export async function fetchLastSeen(userId: string): Promise<string | null> {
+  if (!supabase || !uuidPattern.test(userId)) return null;
+  const { data, error } = await supabase.from("profiles").select("last_seen_at").eq("id", userId).maybeSingle();
+  if (error || !data) return null;
+  return (data as { last_seen_at: string | null }).last_seen_at ?? null;
+}
+
 export async function markMessageReadLive(message: Message) {
   if (!supabase) return;
   const { error } = await supabase.from("messages").update({ read: true }).eq("id", message.id);

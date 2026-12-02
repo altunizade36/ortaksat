@@ -44,7 +44,11 @@ import { searchKey, shortDate } from "@/lib/locale";
 import { displayText } from "@/lib/text";
 import type { Conversation, Lead, Message, Partnership } from "@/lib/types";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
-import { ConversationActionSheet, ConversationFlags, HoverMessageActions, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnsentBody } from "@/components/message-parts";
+import { AttachSheet, ConversationActionSheet, ConversationFlags, HoverMessageActions, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
+import { MessageText } from "@/components/message-text";
+import { getChatDraft, saveChatDraft, useChatDrafts } from "@/lib/chat-drafts";
+import { usePeerPresence } from "@/lib/use-peer-presence";
+import { useChatAttachments } from "@/lib/chat-attach";
 import { useOlderMessages } from "@/lib/use-older-messages";
 import { isComposerSendKey } from "@/lib/composer-keys";
 import { usePairBlocked } from "@/lib/use-pair-blocked";
@@ -143,6 +147,9 @@ function MessagesScreenInner() {
   const [actionMsg, setActionMsg] = useState<Message | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; title: string } | null>(null);
   const [hoverMsgId, setHoverMsgId] = useState<string | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const attachments = useChatAttachments(currentUser.id);
+  const savedDrafts = useChatDrafts(currentUser.id);
   const deskScrollRef = useRef<ScrollViewInstance>(null);
   // Yukarı kaydırıldıysa gelen mesaj/görsel zorla aşağı çekmesin (dibe yakınken in).
   const deskNearBottomRef = useRef(true);
@@ -232,7 +239,8 @@ function MessagesScreenInner() {
     if (isWideWeb && !activeId && filter === "all" && !query.trim() && !showArchived && myConversations[0]) setActiveId(myConversations[0].id);
   }, [isWideWeb, activeId, filter, query, showArchived, myConversations]);
   const selectedId = isWideWeb ? selectedConversation?.id : undefined;
-  const draft = selectedId ? drafts[selectedId] ?? "" : "";
+  // Taslak sohbet başına kalıcı (lib/chat-drafts): sohbet değiştirip dönünce / sayfa yenilenince kaybolmaz.
+  const draft = selectedId ? drafts[selectedId] ?? getChatDraft(currentUser.id, selectedId) : "";
   // YAZI KUTUSU BÜYÜMESİ (web): tarayıcıda çok satırlı kutu kendiliğinden uzamaz; iki satırdan uzun mesajda yalnız
   // son satır görünüyordu. İçerik yüksekliği ölçülür (44–120 px); kutu boşalınca (gönderim sonrası) tek satıra döner.
   const [composerHeight, setComposerHeight] = useState(44);
@@ -245,7 +253,11 @@ function MessagesScreenInner() {
   }, [selectedId]);
   const setDraft = (value: string | ((previous: string) => string)) => {
     if (!selectedId) return;
-    setDrafts((previous) => ({ ...previous, [selectedId]: typeof value === "function" ? value(previous[selectedId] ?? "") : value }));
+    setDrafts((previous) => {
+      const next = typeof value === "function" ? value(previous[selectedId] ?? getChatDraft(currentUser.id, selectedId)) : value;
+      saveChatDraft(currentUser.id, selectedId, next);
+      return { ...previous, [selectedId]: next };
+    });
   };
   const { otherTyping, notifyTyping } = useTypingIndicator(selectedId, currentUser.id);
   const selectedHasUnread = Boolean(selectedId && messages.some((message) => message.conversationId === selectedId && message.receiverId === currentUser.id && !message.read));
@@ -270,6 +282,8 @@ function MessagesScreenInner() {
   // Seçili sohbetin sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
   const selectedMessages = useMemo(() => (selectedConversation ? messages.filter((m) => m.conversationId === selectedConversation.id) : []), [messages, selectedConversation]);
   const older = useOlderMessages(selectedConversation?.id, selectedMessages);
+  const unreadMarkerId = useUnreadMarker(selectedConversation?.id, useMemo(() => selectedMessages.slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt)), [selectedMessages]), currentUser.id);
+  const presence = usePeerPresence(selectedOtherId);
 
   const rowMenuUnread = rowMenu ? messages.some((m) => m.conversationId === rowMenu.id && m.receiverId === currentUser.id && !m.read) : false;
   const conversationSheet = (
@@ -325,25 +339,11 @@ function MessagesScreenInner() {
       setTimeout(() => { sendingDraftRef.current = false; }, 250);
       // Snap: onContentSizeChange zaten anlık olarak sona kaydırır (çift/kaymalı jank yok).
     };
-    const attachImage = async () => {
-      if (!activeConversation || attaching) return;
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      // İzin reddedilirse sessiz no-op yerine nedenini + çözümü söyle.
-      if (!perm.granted) { Alert.alert(translateCopy("Fotoğraf izni gerekli", language), translateCopy("Görsel göndermek için ayarlardan fotoğraf erişimine izin ver.", language)); return; }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
-      if (result.canceled || !result.assets?.[0]?.uri) return;
-      setAttaching(true);
-      try {
-        const url = await uploadMessageAttachment(result.assets[0].uri, currentUser.id);
-        // Yükleme başarısız (null) → yerel uri ile gönderme (alıcı yükleyemez, kırık mesaj olur).
-        if (!url) { Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Görsel yüklenemedi. Bağlantını kontrol edip tekrar dene.", language)); return; }
-        const ok = sendConversationMessage(activeConversation.id, draft.trim(), { url, type: "image" }, replyTo ? { replyToId: replyTo.id } : undefined);
-        if (ok) { setDraft(""); setReplyTo(null); }
-      } catch {
-        Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Bir sorun oluştu. Lütfen tekrar dene.", language));
-      } finally {
-        setAttaching(false);
-      }
+    const attachFrom = async (source: "library" | "camera" | "document") => {
+      if (!activeConversation) return;
+      const cid = activeConversation.id;
+      const sent = await attachments.attach(source, draft.trim(), (att, caption) => sendConversationMessage(cid, caption, att, replyTo ? { replyToId: replyTo.id } : undefined));
+      if (sent) { setDraft(""); setReplyTo(null); deskNearBottomRef.current = true; }
     };
     // Web: Enter gonderir, Shift+Enter yeni satir.
     // IME bileşimi sürerken Enter adayı onaylar (göndermez); dokunmatik klavyede Enter yeni satırdır.
@@ -427,7 +427,7 @@ function MessagesScreenInner() {
                       </View>
                       <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11.5, fontWeight: "700" }}>{partnerConversationIds.has(conversation.id) ? translateCopy("Ortaklık · ", language) : ""}{listing ? displayListingTitle(listing.title) : t("listingConversation")}</Text>
                       <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
-                        <Text numberOfLines={1} style={{ color: unread ? colors.ink : colors.muted, flex: 1, fontSize: 12, fontWeight: unread ? "800" : "500" }}>{last ? `${last.senderId === currentUser.id ? translateCopy("Sen: ", language) : ""}${messagePreview(last, language)}` : t("conversationStarted")}</Text>
+                        {savedDrafts[conversation.id] && !on ? <Text numberOfLines={1} style={{ color: colors.muted, flex: 1, fontSize: 12 }}><Text style={{ color: colors.accent, fontWeight: "800" }}>{translateCopy("Taslak: ", language)}</Text>{savedDrafts[conversation.id]}</Text> : <Text numberOfLines={1} style={{ color: unread ? colors.ink : colors.muted, flex: 1, fontSize: 12, fontWeight: unread ? "800" : "500" }}>{last ? `${last.senderId === currentUser.id ? translateCopy("Sen: ", language) : ""}${messagePreview(last, language)}` : t("conversationStarted")}</Text>}
                         {unread ? <View style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 999, height: 18, justifyContent: "center", minWidth: 18, paddingHorizontal: 5 }}><Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "700" }}>{unread > 9 ? "9+" : unread}</Text></View> : null}
                       </View>
 
@@ -456,7 +456,7 @@ function MessagesScreenInner() {
                     {otherTyping ? (
                       <Text numberOfLines={1} style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>{translateCopy("yazıyor…", language)}</Text>
                     ) : (
-                      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{translateCopy(activeIsPartner ? "Ortaklık görüşmesi" : "İlan görüşmesi", language)}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{presence.label ? <Text style={{ color: presence.online ? colors.primary : colors.muted }}>{`${presence.online ? "● " : ""}${translateCopy(presence.label, language)} · `}</Text> : null}{translateCopy(activeIsPartner ? "Ortaklık görüşmesi" : "İlan görüşmesi", language)}</Text>
                     )}
                   </View>
                   {roomForContextPanel ? <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("İlan ayrıntıları", language)} accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails((v) => !v)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: showDetails ? colors.primarySoft : colors.surfaceAlt }}><MaterialCommunityIcons name="information-outline" size={20} color={colors.primaryDark} /></Pressable> : null}
@@ -525,6 +525,7 @@ function MessagesScreenInner() {
                             <View style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 3 }}><Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{dayHeader(msgDay(m.createdAt), language)}</Text></View>
                           </View>
                         ) : null}
+                        {m.id === unreadMarkerId ? <UnreadDivider /> : null}
                         <View testID="chat-row" onPointerEnter={() => setHoverMsgId(m.id)} onPointerLeave={() => setHoverMsgId((cur) => (cur === m.id ? null : cur))} style={{ alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: mine ? "flex-end" : "flex-start" }}>
                           {!mine ? (
                             lastOfGroup ? (
@@ -544,7 +545,7 @@ function MessagesScreenInner() {
                             {m.attachmentType === "file" && m.attachmentUrl ? (
                               <Pressable accessibilityRole="button" accessibilityLabel={`${translateCopy("Dosyayı aç", language)}: ${m.attachmentName ?? translateCopy("Dosya", language)}`} onPress={() => m.attachmentUrl && void openUrlSafe(m.attachmentUrl)} style={{ alignItems: "center", flexDirection: "row", gap: 8, paddingVertical: 2 }}><MaterialCommunityIcons name="file-document-outline" size={22} color={mine ? "#FFFFFF" : colors.primaryDark} /><Text numberOfLines={1} style={{ color: mine ? "#FFFFFF" : colors.ink, flexShrink: 1, fontSize: 12.5, fontWeight: "700", maxWidth: 180 }}>{m.attachmentName ?? translateCopy("Dosya", language)}</Text></Pressable>
                             ) : null}
-                            {m.body ? <Text style={{ color: mine ? "#FFFFFF" : colors.ink, fontSize: 13.5, fontWeight: "500", lineHeight: 19, paddingHorizontal: m.attachmentType === "image" ? 9 : 0, paddingTop: m.attachmentType === "image" ? 5 : 0 }}>{m.body}</Text> : null}
+                            {m.body ? <MessageText text={m.body} mine={mine} style={{ color: mine ? "#FFFFFF" : colors.ink, fontSize: 13.5, fontWeight: "500", lineHeight: 19, paddingHorizontal: m.attachmentType === "image" ? 9 : 0, paddingTop: m.attachmentType === "image" ? 5 : 0 }} /> : null}
                             {lastOfGroup ? (
                               <View style={{ alignItems: "center", alignSelf: "flex-end", flexDirection: "row", gap: 3, marginTop: 3, paddingHorizontal: m.attachmentType === "image" ? 9 : 0, paddingBottom: m.attachmentType === "image" ? 4 : 0 }}>
                                 <Text style={{ color: mine ? "#DCE7F7" : colors.muted, fontSize: 10, fontWeight: "700" }}>{msgTime(m.createdAt)}</Text>
@@ -609,8 +610,8 @@ function MessagesScreenInner() {
                   <>
                   {replyTo ? <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} onCancel={() => setReplyTo(null)} /> : null}
                   <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8 }}>
-                    <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Görsel ekle", language)} onPress={() => void attachImage()} disabled={attaching} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}><MaterialCommunityIcons name={attaching ? "loading" : "paperclip"} size={20} color={attaching ? colors.primary : colors.muted} /></Pressable>
-                    <TextInput testID="message-composer" maxLength={4000} value={draft} onChangeText={(text) => { setDraft(text); notifyTyping(); }} multiline numberOfLines={1} accessibilityLabel={translateCopy("Mesaj yaz…", language)} placeholder={translateCopy("Mesaj yaz…", language)} placeholderTextColor={colors.muted} onKeyPress={onComposerKeyPress} onContentSizeChange={(e) => setComposerHeight(Math.max(44, Math.min(120, Math.ceil(e.nativeEvent.contentSize.height) + 2)))} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 22, borderWidth: 1, color: colors.ink, flex: 1, fontSize: 14, maxHeight: 120, minHeight: 44, minWidth: 0, paddingHorizontal: 16, paddingVertical: 12, height: composerHeight }} />
+                    <Pressable testID="chat-attach" accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Ek gönder", language)} onPress={() => setAttachOpen(true)} disabled={attachments.busy} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>{attachments.busy ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="paperclip" size={20} color={colors.muted} />}</Pressable>
+                    <TextInput testID="message-composer" maxLength={4000} value={draft} onChangeText={(text) => { setDraft(text); notifyTyping(); }} multiline numberOfLines={1} accessibilityLabel={translateCopy("Mesaj yaz…", language)} placeholder={attachments.progress ?? translateCopy("Mesaj yaz…", language)} placeholderTextColor={colors.muted} onKeyPress={onComposerKeyPress} onContentSizeChange={(e) => setComposerHeight(Math.max(44, Math.min(120, Math.ceil(e.nativeEvent.contentSize.height) + 2)))} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 22, borderWidth: 1, color: colors.ink, flex: 1, fontSize: 14, maxHeight: 120, minHeight: 44, minWidth: 0, paddingHorizontal: 16, paddingVertical: 12, height: composerHeight }} />
                     <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Mesajı gönder", language)} disabled={!draft.trim()} onPress={sendDraft} style={({ pressed }) => ({ alignItems: "center", backgroundColor: draft.trim() ? colors.primary : colors.line, borderRadius: 999, height: 44, justifyContent: "center", opacity: pressed ? 0.8 : 1, width: 44 })}><MaterialCommunityIcons name="send" size={19} color="#FFFFFF" /></Pressable>
                   </View>
                   </>
@@ -697,6 +698,7 @@ function MessagesScreenInner() {
         </View>
         <MessageActionSheet message={actionMsg} meId={currentUser.id} onClose={() => setActionMsg(null)} onReply={setReplyTo} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); }} />
         {conversationSheet}
+        <AttachSheet visible={attachOpen} showCamera={false} onClose={() => setAttachOpen(false)} onPick={(src) => void attachFrom(src)} />
         <Modal visible={lightboxUri !== null} transparent animationType="fade" onRequestClose={() => setLightboxUri(null)}>
           <Pressable onPress={() => setLightboxUri(null)} style={{ alignItems: "center", backgroundColor: "rgba(0,0,0,0.92)", flex: 1, justifyContent: "center", padding: 24 }}>
             {lightboxUri ? <SafeRemoteImage uri={lightboxUri} contentFit="contain" style={{ height: "84%", width: "90%" }} /> : null}
@@ -774,9 +776,13 @@ function MessagesScreenInner() {
                   <Text style={{ color: unreadCount ? colors.primary : colors.subtle, fontSize: 11, fontWeight: unreadCount ? "900" : "700" }}>{lastMessage ? inboxTime(lastMessage.createdAt, language) : ""}</Text>
                 </View>
                 <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                  {savedDrafts[conversation.id] ? (
+                    <Text numberOfLines={1} style={{ color: colors.muted, flex: 1, fontSize: 13 }}><Text style={{ color: colors.accent, fontWeight: "800" }}>{translateCopy("Taslak: ", language)}</Text>{savedDrafts[conversation.id]}</Text>
+                  ) : (
                   <Text numberOfLines={1} style={{ color: unreadCount ? colors.ink : colors.muted, flex: 1, fontSize: 13, fontWeight: unreadCount ? "800" : "500" }}>
                     {lastMessage ? `${lastMessage.senderId === currentUser.id ? t("youPrefix") : ""}${messagePreview(lastMessage, language)}` : t("conversationStarted")}
                   </Text>
+                  )}
                   {unreadCount > 0 ? (
                     <View style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 999, height: 20, justifyContent: "center", minWidth: 20, paddingHorizontal: 6 }}>
                       <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>{unreadCount > 9 ? "9+" : unreadCount}</Text>

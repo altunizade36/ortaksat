@@ -43,7 +43,11 @@ import type { Message } from "@/lib/types";
 import { useForegroundRefresh } from "@/lib/use-foreground-refresh";
 import { useStore } from "@/lib/use-store";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
-import { MessageActionSheet, ReplyComposerBar, ReplyQuote, UnsentBody } from "@/components/message-parts";
+import { AttachSheet, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
+import { MessageText } from "@/components/message-text";
+import { getChatDraft, saveChatDraft } from "@/lib/chat-drafts";
+import { usePeerPresence } from "@/lib/use-peer-presence";
+import { useChatAttachments } from "@/lib/chat-attach";
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -70,7 +74,10 @@ function ChatScreenInner() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { currentUser, accountLoaded, findConversation, findListing, findUser, markConversationRead, messages, partnerships, refreshUserData, reportUser, sendConversationMessage, retryMessage, unsendMessage, isUserBlocked, blockUser, unblockUser, isSuspended } = useStore();
-  const [body, setBody] = useState("");
+  // Taslak sohbet başına kalıcı: sohbetten çıkıp dönünce yazdığın metin yerinde durur.
+  const [body, setBody] = useState(() => getChatDraft(currentUser.id, findConversation(String(id))?.id ?? String(id)));
+  const [attachOpen, setAttachOpen] = useState(false);
+  const attachments = useChatAttachments(currentUser.id);
   // Yanıtlanan mesaj (yazı kutusunun üstünde şerit) ve uzun basılan mesaj (eylem sayfası).
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [actionMsg, setActionMsg] = useState<Message | null>(null);
@@ -98,6 +105,7 @@ function ChatScreenInner() {
   const nearBottomRef = useRef(true);
   const sendingRef = useRef(false); // çift-gönderim (hızlı Enter) koruması
   const conversation = findConversation(id);
+  useEffect(() => { saveChatDraft(currentUser.id, conversation?.id ?? id, body); }, [body, conversation?.id, id, currentUser.id]);
   const { otherTyping, notifyTyping } = useTypingIndicator(conversation?.id, currentUser.id);
   // Sekme ön plana dönünce mesajları tazele — WS askıdayken gelen yanıt kaçmasın (mobil-web).
   useForegroundRefresh(refreshUserData);
@@ -125,6 +133,7 @@ function ChatScreenInner() {
   const otherId = conversation?.participantIds.find((item) => item !== currentUser.id);
   const otherUser = otherId ? findUser(otherId) : undefined;
   const blockedHere = otherId ? isUserBlocked(otherId) : false;
+  const presence = usePeerPresence(otherId);
   // Karşı taraf beni engellediyse store bilemez (RLS yalnız kendi engellerimi gösterir) →
   // sunucuya sor; composer yerine net bant göster (yoksa her mesaj "gönderilemedi" döngüsü).
   const failedCount = messages.reduce((n, m) => n + (m.conversationId === (conversationId ?? id) && m.status === "failed" ? 1 : 0), 0);
@@ -149,6 +158,7 @@ function ChatScreenInner() {
   }, [id, conversationId, messages]);
   // Sunucu geçmişi (hesap özeti yalnız son 1000 mesajı getirir → eski sohbet boş görünüyordu).
   const older = useOlderMessages(conversationId, conversationMessages);
+  const unreadMarkerId = useUnreadMarker(conversationId, conversationMessages, currentUser.id);
 
   if (isWideWeb) {
     return (
@@ -202,25 +212,9 @@ function ChatScreenInner() {
     // onContentSizeChange sona kaydırır; kaymalı çift-scroll jank'i olmasın.
   }
 
-  async function attachImage() {
-    if (attaching) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    // İzin reddedilirse sessiz no-op yerine nedenini + çözümü söyle (ataç dokunuşu ölü kalmasın).
-    if (!perm.granted) { Alert.alert(translateCopy("Fotoğraf izni gerekli", language), translateCopy("Görsel göndermek için ayarlardan fotoğraf erişimine izin ver.", language)); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
-    if (result.canceled || !result.assets?.[0]?.uri) return;
-    setAttaching(true);
-    try {
-      const url = await uploadMessageAttachment(result.assets[0].uri, currentUser.id);
-      // Yükleme başarısız (null) → YEREL uri ile GÖNDERME: alıcı yükleyemez, sessiz "kırık" mesaj olur.
-      if (!url) { Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Görsel yüklenemedi. Bağlantını kontrol edip tekrar dene.", language)); return; }
-      const ok = sendConversationMessage(currentConversation.id, body.trim(), { url, type: "image" }, replyTo ? { replyToId: replyTo.id } : undefined);
-      if (ok) { setBody(""); setReplyTo(null); } // reddedilirse (kapalı/rate-limit) yazılan başlık metnini KORU
-    } catch {
-      Alert.alert(translateCopy("Görsel gönderilemedi", language), translateCopy("Bir sorun oluştu. Lütfen tekrar dene.", language));
-    } finally {
-      setAttaching(false);
-    }
+  async function attachFrom(source: "library" | "camera" | "document") {
+    const sent = await attachments.attach(source, body.trim(), (att, caption) => sendConversationMessage(currentConversation.id, caption, att, replyTo ? { replyToId: replyTo.id } : undefined));
+    if (sent) { setBody(""); setReplyTo(null); nearBottomRef.current = true; }
   }
 
   return (
@@ -260,6 +254,7 @@ function ChatScreenInner() {
                 <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
                   <MaterialCommunityIcons name={partnerChat ? "handshake-outline" : "tag-outline"} size={12} color={colors.muted} />
                   <Text selectable numberOfLines={1} style={{ color: colors.muted, flex: 1, fontSize: 12, fontWeight: "700" }}>
+                    {presence.label ? <Text style={{ color: presence.online ? colors.primary : colors.muted }}>{`${presence.online ? "● " : ""}${translateCopy(presence.label, language)} · `}</Text> : null}
                     {partnerChat ? translateCopy("Ortak satış görüşmesi", language) : translateCopy("Satış görüşmesi", language)}
                   </Text>
                 </View>
@@ -375,7 +370,7 @@ function ChatScreenInner() {
         ) : null}
         {/* PERF: baloncuklar memo'lu ayrı bileşende → composer'a her tuş vuruşunda (body
             state) TÜM mesaj listesi yeniden çizilmez; yalnız mesajlar değişince çizilir. */}
-        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} />
+        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} unreadMarkerId={unreadMarkerId} />
         <ConversationOfferCard key={currentConversation.id} conversation={currentConversation} listing={listing} />
       </ScrollView>
         {/* "En alta in" FAB — yalnız yukarı kaydırıldığında; yukarıdayken yeni mesaj
@@ -463,8 +458,8 @@ function ChatScreenInner() {
       ) : null}
       <View style={{ alignItems: "flex-end", backgroundColor: colors.surface, borderTopColor: replyTo ? colors.surface : colors.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingBottom: insets.bottom > 0 ? insets.bottom : 10, paddingHorizontal: 10, paddingTop: 10 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Hazır yanıtlar", language)} accessibilityState={{ expanded: showReplies }} onPress={() => setShowReplies((v) => !v)} style={{ height: 44, width: 36, alignItems: "center", justifyContent: "center" }}><MaterialCommunityIcons name="message-text-outline" size={20} color={showReplies ? colors.primary : colors.muted} /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Görsel ekle", language)} disabled={attaching} onPress={() => void attachImage()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>
-          <MaterialCommunityIcons name={attaching ? "loading" : "paperclip"} size={20} color={attaching ? colors.primary : colors.muted} />
+        <Pressable testID="chat-attach" accessibilityRole="button" accessibilityLabel={translateCopy("Ek gönder", language)} disabled={attachments.busy} onPress={() => setAttachOpen(true)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>
+          {attachments.busy ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="paperclip" size={20} color={colors.muted} />}
         </Pressable>
         <TextInput
           testID="message-composer"
@@ -475,7 +470,7 @@ function ChatScreenInner() {
           multiline
           numberOfLines={1}
           onFocus={() => { setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 120); }}
-          placeholder={translateCopy("Mesaj yaz…", language)}
+          placeholder={attachments.progress ?? translateCopy("Mesaj yaz…", language)}
           placeholderTextColor={colors.muted}
           onContentSizeChange={(e) => { if (Platform.OS === "web") setComposerHeight(Math.max(44, Math.min(120, Math.ceil(e.nativeEvent.contentSize.height) + 2))); }}
           onKeyPress={(e) => {
@@ -494,6 +489,7 @@ function ChatScreenInner() {
       </>
       )}
 
+      <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} onPick={(src) => void attachFrom(src)} />
       <MessageActionSheet
         message={actionMsg}
         meId={currentUser.id}
@@ -523,7 +519,8 @@ function ChatScreenInner() {
 
 // Mesaj baloncukları — memo'lu: yalnız `messages`/`currentUserId`/`language` değişince
 // yeniden çizilir (composer yazarken parent re-render'ından etkilenmez → akıcı yazım).
-const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress }: {
+const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress, unreadMarkerId }: {
+  unreadMarkerId?: string;
   messages: Message[];
   currentUserId: string;
   otherName: string;
@@ -551,6 +548,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
                 </View>
               </View>
             ) : null}
+            {message.id === unreadMarkerId ? <UnreadDivider /> : null}
             <View style={{ alignItems: mine ? "flex-end" : "flex-start" }}>
               {/* Uzun bas → Yanıtla / Kopyala / Geri al sayfası. */}
               <Pressable testID="chat-bubble" delayLongPress={320} onLongPress={() => onLongPress(message)} accessibilityHint={translateCopy("Seçenekler için basılı tut", language)} style={{ backgroundColor: message.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "82%", overflow: "hidden", paddingHorizontal: message.attachmentType === "image" ? 4 : 13, paddingVertical: message.attachmentType === "image" ? 4 : 8 }}>
@@ -570,9 +568,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
                   </Pressable>
                 ) : null}
                 {message.body ? (
-                  <Text selectable style={{ color: mine ? "#FFFFFF" : colors.ink, fontSize: 14, fontWeight: "500", lineHeight: 20, paddingHorizontal: message.attachmentType === "image" ? 8 : 0, paddingTop: message.attachmentType === "image" ? 5 : 0 }}>
-                    {message.body}
-                  </Text>
+                  <MessageText text={message.body} mine={mine} style={{ color: mine ? "#FFFFFF" : colors.ink, fontSize: 14, fontWeight: "500", lineHeight: 20, paddingHorizontal: message.attachmentType === "image" ? 8 : 0, paddingTop: message.attachmentType === "image" ? 5 : 0 }} />
                 ) : null}
                 {lastOfGroup ? (
                   <View style={{ alignItems: "center", alignSelf: "flex-end", flexDirection: "row", gap: 3, marginTop: 3, paddingHorizontal: message.attachmentType === "image" ? 8 : 0, paddingBottom: message.attachmentType === "image" ? 4 : 0 }}>
@@ -597,7 +593,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
       })}
     </>
   );
-}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName);
+}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName && a.unreadMarkerId === b.unreadMarkerId);
 
 function chatMsgTime(createdAt: string) {
   const m = /\d{2}:\d{2}/.exec(createdAt);

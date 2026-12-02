@@ -125,3 +125,41 @@ test("masaüstü: üzerine gel → yanıtla ve geri al, sabitle + sessiz", async
   await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-sabit-sessiz.png" });
   await ctx.close();
 });
+
+test("masaüstü: tıklanır bağlantı, okunmamış ayracı, kalıcı taslak, PDF eki, son görülme", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("rplx");
+  await runSql(`insert into messages (id, conversation_id, listing_id, sender_id, receiver_id, body)
+    select gen_random_uuid(), conversation_id, listing_id, sender_id, receiver_id, 'Detaylar: https://www.ortaksat.com/nasil-calisir ya da 0532 111 22 33' from messages where id='${s.sellerMessageId}'`);
+  await runSql(`update profiles set last_seen_at = now() where id = (select sender_id from messages where id='${s.sellerMessageId}')`);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: "tr-TR" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  await login(page, s.buyerEmail);
+  await page.goto(`/messages?c=${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Ürün hâlâ satışta, kargo ücretsiz.", { exact: true }).last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("unread-divider")).toBeVisible();
+  await expect(page.getByRole("link", { name: "https://www.ortaksat.com/nasil-calisir" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "0532 111 22 33" })).toBeVisible();
+  await expect(page.getByText(/Çevrimiçi/).first()).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-baglanti-ayrac.png" });
+
+  // Kalıcı taslak: yaz → başka sayfa → geri dön.
+  const box = page.getByTestId("message-composer").last();
+  await box.fill("Yarım kalan taslak");
+  await page.waitForTimeout(800);
+  await page.goto("/notifications", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2500);
+  await page.goto(`/messages?c=${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("message-composer").last()).toHaveValue("Yarım kalan taslak", { timeout: 30_000 });
+
+  // PDF eki
+  await page.getByTestId("message-composer").last().fill("");
+  await page.getByTestId("chat-attach").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("attach-document").click();
+  await (await chooser).setFiles("e2e/fixtures/fatura.pdf");
+  await expect.poll(async () => (await one<{ u: string | null }>(`select attachment_url as u from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' and attachment_type='file' limit 1`))?.u ?? "", { timeout: 40_000 }).toContain("/message-files/");
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-pdf.png" });
+  await ctx.close();
+});
