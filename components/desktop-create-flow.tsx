@@ -173,7 +173,9 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
   const [intent, setIntent] = useState<"sell" | "seek">(initialIntent === "seek" ? "seek" : "sell");
   // Mobilde alan-grubu aç/kapa (Emlak/Vasıta uzun formları). Anahtar yoksa varsayılan kullanılır.
   // "Donanım & Özellikler" (opsiyonel, en şişkin bölüm) mobilde varsayılan KAPALI.
-  const [openFeatures, setOpenFeatures] = useState(false);
+  // Varsayılan AÇIK: kullanıcı "ilan verirken özellikler açılsın" dedi; Sahibinden de bu bilgileri açık gösterir.
+  // Kapalıyken kategoriye özgü alanlar (menzil, karavan tipi, oda/ısıtma…) görünmüyor, ilanlar eksik kalıyordu.
+  const [openFeatures, setOpenFeatures] = useState(true);
   const [path, setPath] = useState<CategoryNode[]>([]);
   // Emlak / vasıta / iş ilanı köklerinde yayın adımında gösterilen yasal uyarı.
   const categoryNotice = categoryLegalNotice(path[0]?.slug);
@@ -1445,7 +1447,27 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
                   {openFeatures ? (
                     <View style={{ gap: 14, padding: 14 }}>
                       <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 16 }}>{translateCopy("Doldurdukça ilanın daha eksiksiz görünür ve aramada daha kolay bulunur — hepsi isteğe bağlı.", language)}</Text>
-                      {optionalFields.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>{optionalFields.map(renderField)}</View> : null}
+                      {/* Şemadaki alt başlıklara göre (Bina & Kat, Elektrikli & Hibrit, Kiralama Şartları…) gruplu —
+                          eskiden 30+ alan tek yığındı. Grupsuz alanlar "Diğer Bilgiler" altında, sıra şemadaki gibi. */}
+                      {(() => {
+                        const groups: Array<{ name: string; fields: FieldDef[] }> = [];
+                        for (const f of optionalFields) {
+                          const name = f.group ?? "Diğer Bilgiler";
+                          const g = groups.find((x) => x.name === name);
+                          if (g) g.fields.push(f); else groups.push({ name, fields: [f] });
+                        }
+                        return groups.map((g) => (
+                          <View key={g.name} style={{ gap: 10 }}>
+                            {groups.length > 1 ? (
+                              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                                <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "900", letterSpacing: 0.3, textTransform: "uppercase" }}>{translateCopy(g.name, language)}</Text>
+                                <View style={{ backgroundColor: colors.line, flex: 1, height: 1 }} />
+                              </View>
+                            ) : null}
+                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>{g.fields.map(renderField)}</View>
+                          </View>
+                        ));
+                      })()}
                       {featureFields.map(renderField)}
                     </View>
                   ) : null}
