@@ -2050,11 +2050,11 @@ export const categoryTree: CategoryNode[] = [
     node("Arazi, SUV & Pickup", brandModelNodes(suvBrands(), SUV_MODELS, "otomobil"), "otomobil"),
     // "Şarj Ekipmanı" ÇIKARILDI (araç değil aksesuar → Yedek Parça'da).
     node("Elektrikli Araçlar", [
-      ...leaves(["Elektrikli Otomobil", "Hibrit (HEV)", "Plug-in Hibrit (PHEV)", "Menzil Artırıcılı (EREV)", "Elektrikli SUV"], "otomobil"),
+      ...leaves(["Elektrikli Otomobil", "Hibrit (HEV)", "Plug-in Hibrit (PHEV)", "Menzil Artırıcılı (EREV)", "Elektrikli SUV"], "elektrikliArac"),
       // Ticari elektrikliler ticari formuyla (yük/kasa alanları) açılır.
       ...leaves(["Elektrikli Minivan & Panelvan", "Elektrikli Ticari"], "ticari"),
       leaf("Elektrikli Hizmet Araçları", "vasitaGenel")
-    ], "otomobil"),
+    ], "elektrikliArac"),
     // Sahibinden'de tek başlık: "Motosiklet" (marka→model). Tür, formda `motoType` alanı.
     node("Motosiklet", brandModelNodes(MOTO_BRANDS, MOTO_MODELS, "motosiklet"), "motosiklet"),
     node("Minivan & Panelvan", leaves(["Panelvan", "Minivan", "Kombi Van", "Yolcu Vanı"], "ticari"), "ticari"),
@@ -2064,7 +2064,7 @@ export const categoryTree: CategoryNode[] = [
       ...leaves(["Sürat Teknesi", "Yelkenli", "Şişme Bot & Zodyak", "Jet Ski", "Balıkçı Teknesi", "Fiber Tekne", "Ahşap Tekne", "Kano & Kayak", "SUP & Sörf", "Tekne Römorku"], "deniz"),
       node("Tekne Motoru", brandModelNodes(MARINE_ENGINE_BRANDS, {}, "deniz"), "deniz")
     ], "deniz"),
-    node("Karavan", leaves(["Motokaravan", "Çekme Karavan", "Van Karavan", "Off-road Karavan", "Kamp Römorku"], "vasitaGenel"), "vasitaGenel"),
+    node("Karavan", leaves(["Motokaravan", "Çekme Karavan", "Van Karavan", "Off-road Karavan", "Kamp Römorku"], "karavan"), "karavan"),
     node("ATV", leaves(["Benzinli ATV", "Elektrikli ATV", "Paletli ATV", "Çocuk ATV (Elektrikli)"], "vasitaGenel"), "vasitaGenel"),
     node("UTV", leaves(["Benzinli UTV", "Buggy", "Elektrikli UTV"], "vasitaGenel"), "vasitaGenel"),
     node("Klasik Araçlar", [
@@ -2073,9 +2073,9 @@ export const categoryTree: CategoryNode[] = [
     ], "otomobil"),
     // Akülü sandalye / engelli scooter plakalı araç değil → İkinci El › Sağlık & Medikal › Hareket & Ortopedi.
     node("Engelli Plakalı Araçlar", [
-      leaf("Engelli Otomobil (ÖTV'siz)", "otomobil"),
-      leaf("Adaptasyonlu Araç", "vasitaGenel")
-    ], "vasitaGenel"),
+      leaf("Engelli Otomobil (ÖTV'siz)", "engelliArac"),
+      leaf("Adaptasyonlu Araç", "engelliArac")
+    ], "engelliArac"),
     // HAVA ARAÇLARI — Sahibinden Vasıta altında standart alt kategori; bizde eksikti. Düşük hacim,
     // kendi minimal şeması (havaAraci: uçuş saati/motor tipi/koltuk — km/vites değil).
     node("Hava Araçları", leaves(["Uçak (Tek Motor)", "Uçak (Çift Motor)", "Jet", "Helikopter", "Planör", "Microlight / Ultralight", "Paramotor", "Yamaç Paraşütü", "Balon", "Amfibik Uçak", "Profesyonel Drone", "Diğer Hava Aracı"], "havaAraci"), "havaAraci"),
@@ -2098,7 +2098,7 @@ export const categoryTree: CategoryNode[] = [
     // 2026-11-20: taksi/dolmuş plakası ağır vasıta değil → Vasıta altında kendi başlığı.
     leaf("Ticari Hat & Ticari Plaka", "ticariPlaka"),
     node("Traktör & Tarım Araçları", brandModelNodes(TRACTOR_BRANDS, TRACTOR_MODELS, "traktor"), "traktor"),
-    node("Elektrikli Ulaşım", leaves(["Elektrikli Scooter", "Elektrikli Bisiklet", "Elektrikli Motosiklet", "Hoverboard", "Segway", "Elektrikli Golf Aracı"], "vasitaGenel"), "vasitaGenel"),
+    node("Elektrikli Ulaşım", leaves(["Elektrikli Scooter", "Elektrikli Bisiklet", "Elektrikli Motosiklet", "Hoverboard", "Segway", "Elektrikli Golf Aracı"], "elektrikliUlasim"), "elektrikliUlasim"),
     node("Kiralık Araçlar", [
       node("Otomobil Kiralama", leaves(["Günlük Kiralık", "Haftalık Kiralık", "Aylık Kiralık", "Uzun Dönem Kiralama", "Şoförlü Kiralama", "Filo Kiralama", "Ekonomik Segment", "Lüks & Premium"], "aracKiralik"), "aracKiralik"),
       node("SUV & Arazi Kiralama", leaves(["Günlük", "Aylık", "Uzun Dönem", "Şoförlü", "Off-road"], "aracKiralik"), "aracKiralik"),
@@ -2935,6 +2935,61 @@ export function matchCategoryByName(name: string): { node: CategoryNode; path: C
   return scored[0]?.f;
 }
 /** Resolve the form schema for a category path (array of node keys, deepest last). */
+// ---- Vasıta özel sekme formları (2026-12-02) -------------------------------------------------
+// Ortak araç alanları otomobil / vasitaGenel şemasından TÜRETİLİR (tek kaynak); sekmeye özgü bölüm fiyatın önüne girer.
+const TAIL_KEYS = new Set(["price", "etiketler", "description"]);
+function derive(key: string, title: string, base: FieldDef[], extra: FieldDef[], drop: string[] = []): FormSchema {
+  const kept = base.filter((f) => !drop.includes(f.key));
+  return { key, title, fields: [...kept.filter((f) => !TAIL_KEYS.has(f.key)), ...extra, ...kept.filter((f) => TAIL_KEYS.has(f.key))] };
+}
+const EV_GROUP = "Elektrikli & Hibrit";
+formSchemas.elektrikliArac = derive("elektrikliArac", "Elektrikli / hibrit araç bilgileri", formSchemas.otomobil.fields, [
+  { key: "range", label: "Menzil (WLTP)", type: "number", suffix: "km", group: EV_GROUP },
+  { key: "batteryKwh", label: "Batarya kapasitesi", type: "number", suffix: "kWh", group: EV_GROUP },
+  { key: "batteryHealth", label: "Batarya sağlığı (SoH)", type: "select", options: ["%95 ve üzeri", "%90–94", "%80–89", "%80 altı", "Bilinmiyor"], group: EV_GROUP },
+  { key: "chargeAc", label: "AC şarj gücü", type: "select", options: ["7 kW", "11 kW", "22 kW", "Bilinmiyor"], group: EV_GROUP },
+  { key: "fastCharge", label: "DC hızlı şarj", type: "select", options: ["50 kW'a kadar", "50–150 kW", "150 kW üzeri", "Yok"], group: EV_GROUP },
+  { key: "batteryWarranty", label: "Batarya garantisi", type: "select", options: ["Devam ediyor", "Bitti", "Bilinmiyor"], group: EV_GROUP },
+  { key: "chargerIncluded", label: "Şarj ekipmanı", type: "select", options: ["Şarj kablosu dahil", "Kablo + duvar ünitesi dahil", "Dahil değil"], group: EV_GROUP },
+]);
+formSchemas.karavan = derive("karavan", "Karavan bilgileri", formSchemas.vasitaGenel.fields, [
+  { key: "caravanType", label: "Karavan tipi", type: "select", required: true, options: ["Motokaravan", "Çekme Karavan", "Van Karavan", "Off-road Karavan", "Kamp Römorku"], group: "Karavan" },
+  { key: "beds", label: "Yatak kapasitesi (kişi)", type: "number", group: "Karavan" },
+  { key: "lengthM", label: "Uzunluk", type: "number", suffix: "m", group: "Karavan" },
+  { key: "weightKg", label: "Toplam ağırlık", type: "number", suffix: "kg", group: "Karavan" },
+  { key: "licenseClass", label: "Gereken ehliyet", type: "select", options: ["B", "BE", "C1", "C"], group: "Karavan" },
+  { key: "registration", label: "Ruhsat durumu", type: "select", options: ["Karavan ruhsatlı", "Tadilat projeli, ruhsat sürecinde", "Ruhsatsız"], group: "Karavan" },
+  { key: "caravanFeatures", label: "Donanım", type: "multiselect", options: ["Mutfak", "WC", "Duş", "Güneş paneli", "Su deposu", "Atık su tankı", "Klima", "Isıtıcı", "Buzdolabı", "Tente", "Bisiklet taşıyıcı", "İnverter"], group: "Karavan" },
+]);
+// Çekme karavan / kamp römorkunun motoru yok → motorla ilgili devralınan alanlar karavanda zorunlu DEĞİL.
+formSchemas.karavan.fields = formSchemas.karavan.fields.map((f) => (["fuel", "gear", "km", "enginePower"].includes(f.key) ? { ...f, required: false } : f));
+formSchemas.engelliArac = derive("engelliArac", "Engelli plakalı araç bilgileri", formSchemas.otomobil.fields, [
+  { key: "disabilityRate", label: "Engellilik oranı (alım belgesi)", type: "select", options: ["%40–89", "%90 ve üzeri"], group: "Engelli Aracı" },
+  { key: "otvStatus", label: "ÖTV durumu", type: "select", required: true, options: ["ÖTV muafiyetiyle alındı", "ÖTV ödenerek alındı"], group: "Engelli Aracı" },
+  { key: "otvPeriodDone", label: "5 yıllık süre doldu mu?", type: "select", options: ["Evet, serbestçe satılabilir", "Hayır (ÖTV farkı ödenir / engelli alıcıya)"], group: "Engelli Aracı" },
+  { key: "adaptations", label: "Adaptasyonlar", type: "multiselect", options: ["El gaz-fren", "Sol ayak gaz pedalı", "Direksiyon topuzu", "Rampa / lift", "Döner koltuk", "Tekerlekli sandalye bağlantısı", "Otomatik vites dönüşümü"], group: "Engelli Aracı" },
+  { key: "adaptationReport", label: "Adaptasyon raporu / ruhsat işlemi", type: "select", options: ["Var", "Yok"], group: "Engelli Aracı" },
+]);
+formSchemas.elektrikliUlasim = {
+  key: "elektrikliUlasim",
+  title: "Elektrikli ulaşım aracı bilgileri",
+  fields: [
+    F.title,
+    { ...F.markaSerbest, group: "Temel Bilgiler" }, { ...F.model, required: false, group: "Temel Bilgiler" }, { ...F.durum, group: "Temel Bilgiler" },
+    { key: "maxSpeed", label: "Azami hız", type: "number", suffix: "km/s", group: "Teknik" },
+    { key: "range", label: "Menzil", type: "number", suffix: "km", group: "Teknik" },
+    { key: "motorW", label: "Motor gücü", type: "number", suffix: "W", group: "Teknik" },
+    { key: "battery", label: "Batarya", type: "text", placeholder: "ör. 36V 10Ah", group: "Teknik" },
+    { key: "chargeTime", label: "Şarj süresi", type: "text", placeholder: "ör. 5-6 saat", group: "Teknik" },
+    { key: "maxLoad", label: "Taşıma kapasitesi", type: "number", suffix: "kg", group: "Teknik" },
+    { key: "foldable", label: "Katlanabilir mi?", type: "select", options: ["Evet", "Hayır"], group: "Teknik" },
+    { key: "usageKm", label: "Kullanım (km)", type: "number", suffix: "km", group: "Durum" },
+    { ...F.garanti, group: "Garanti & Belge" }, { ...F.fatura, group: "Garanti & Belge" }, { ...F.kutu, group: "Garanti & Belge" },
+    { ...F.kargo, group: "Satış & Teslimat" }, { ...F.pazarlik, group: "Satış & Teslimat" }, { ...F.takas, group: "Satış & Teslimat" },
+    F.price, F.desc,
+  ],
+};
+
 export function resolveFormKey(path: CategoryNode[]): string {
   for (let i = path.length - 1; i >= 0; i--) {
     if (path[i].formKey) return path[i].formKey as string;
