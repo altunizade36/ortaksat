@@ -8,7 +8,15 @@ import { MaterialCommunityIcons } from "@/components/icons";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
 import type { Message } from "@/lib/types";
+import { EmojiPickerPanel, EmojiPickerSheet } from "@/components/emoji-picker";
+import { pushRecentEmoji } from "@/lib/emoji";
 import { REACTION_EMOJIS, type Reaction } from "@/lib/use-message-reactions";
+
+/** Hızlı tepki satırı: 6 sabit + seçilmiş özel emoji varsa sonuncunun yerine o (WhatsApp gibi). */
+function quickReactions(myReaction?: string): string[] {
+  const base: string[] = [...REACTION_EMOJIS];
+  return myReaction && !base.includes(myReaction) ? [...base.slice(0, 5), myReaction] : base;
+}
 
 /**
  * Sohbetlerin ortak mesaj parçaları — ÜÇ arayüz de kullanır (app/chat/[id].tsx telefon web,
@@ -125,7 +133,8 @@ export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend, 
   const { language } = useLanguage();
   const insets = useSafeAreaInsets();
   const [confirm, setConfirm] = useState(false);
-  const close = () => { setConfirm(false); onClose(); };
+  const [more, setMore] = useState(false);
+  const close = () => { setConfirm(false); setMore(false); onClose(); };
   const unsendable = message ? canUnsend(message, meId) : false;
   const copyable = Boolean(message && !message.deletedAt && (message.body?.trim() || message.attachmentUrl));
   const rows: Array<{ key: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; danger?: boolean; run: () => void }> = [];
@@ -141,19 +150,27 @@ export function MessageActionSheet({ message, meId, onClose, onReply, onUnsend, 
           {message ? (
             <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12.5, paddingHorizontal: 18, paddingBottom: 6 }}>{messageSnippet(message, language)}</Text>
           ) : null}
-          {message && onReact && !message.deletedAt && message.status !== "failed" ? (
-            <View testID="reaction-picker" style={{ flexDirection: "row", justifyContent: "space-around", paddingBottom: 6, paddingHorizontal: 12 }}>
-              {REACTION_EMOJIS.map((e) => (
-                <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} accessibilityState={{ selected: myReaction === e }} onPress={() => { onReact(message, e); close(); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 46, justifyContent: "center", width: 46 })}>
-                  <Text style={{ fontSize: 26 }}>{e}</Text>
+          {message && onReact && !message.deletedAt && message.status !== "failed" && more ? (
+            <View style={{ paddingHorizontal: 14 }}>
+              <EmojiPickerPanel selected={myReaction} height={280} onPick={(e) => { onReact(message, e); close(); }} />
+            </View>
+          ) : null}
+          {message && onReact && !message.deletedAt && message.status !== "failed" && !more ? (
+            <View testID="reaction-picker" style={{ flexDirection: "row", justifyContent: "space-around", paddingBottom: 6, paddingHorizontal: 8 }}>
+              {quickReactions(myReaction).map((e) => (
+                <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} accessibilityState={{ selected: myReaction === e }} onPress={() => { pushRecentEmoji(e); onReact(message, e); close(); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 44, justifyContent: "center", width: 44 })}>
+                  <Text style={{ fontSize: 25 }}>{e}</Text>
                 </Pressable>
               ))}
+              <Pressable testID="reaction-more" accessibilityRole="button" accessibilityLabel={translateCopy("Tüm emojiler", language)} onPress={() => setMore(true)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.line : colors.surfaceAlt, borderRadius: 999, height: 44, justifyContent: "center", width: 44 })}>
+                <MaterialCommunityIcons name="plus" size={22} color={colors.primaryDark} />
+              </Pressable>
             </View>
           ) : null}
           {confirm ? (
             <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "700", lineHeight: 17, paddingBottom: 4, paddingHorizontal: 18 }}>{translateCopy("Mesaj iki taraftan da kalkar; yerinde “geri alındı” yazar.", language)}</Text>
           ) : null}
-          {rows.length === 0 ? (
+          {more || !message ? null : rows.length === 0 ? (
             <Text style={{ color: colors.muted, fontSize: 13, padding: 18 }}>{translateCopy("Bu mesaj için işlem yok.", language)}</Text>
           ) : rows.map((row) => (
             <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={row.label} onPress={row.run} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : "transparent", flexDirection: "row", gap: 14, minHeight: 52, paddingHorizontal: 18 })}>
@@ -175,6 +192,7 @@ export function HoverMessageActions({ message, meId, visible, onReply, onUnsend,
   const { language } = useLanguage();
   const [confirm, setConfirm] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [full, setFull] = useState(false);
   if (Platform.OS !== "web" || message.deletedAt) return null;
   const btn = (icon: keyof typeof MaterialCommunityIcons.glyphMap, label: string, run: () => void, danger = false) => (
     <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={run} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: danger && confirm ? colors.accent : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, height: 28, justifyContent: "center", minWidth: 28, paddingHorizontal: danger && confirm ? 9 : 0 })}>
@@ -183,16 +201,20 @@ export function HoverMessageActions({ message, meId, visible, onReply, onUnsend,
     </Pressable>
   );
   return (
-    <View testID="hover-actions" style={{ alignItems: "center", alignSelf: "center", flexDirection: "row", gap: 4, opacity: visible || picker ? 1 : 0, pointerEvents: visible || picker ? "auto" : "none" }}>
+    <View testID="hover-actions" style={{ alignItems: "center", alignSelf: "center", flexDirection: "row", gap: 4, opacity: visible || picker || full ? 1 : 0, pointerEvents: visible || picker || full ? "auto" : "none" }}>
       {picker && onReact ? (
         <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 2, paddingHorizontal: 4 }}>
-          {REACTION_EMOJIS.map((e) => (
-            <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} onPress={() => { setPicker(false); onReact(message, e); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 30, justifyContent: "center", width: 30 })}>
+          {quickReactions(myReaction).map((e) => (
+            <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${translateCopy("Tepki ver", language)} ${e}`} onPress={() => { setPicker(false); pushRecentEmoji(e); onReact(message, e); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: myReaction === e ? colors.primarySoft : pressed ? colors.surfaceAlt : "transparent", borderRadius: 999, height: 30, justifyContent: "center", width: 30 })}>
               <Text style={{ fontSize: 17 }}>{e}</Text>
             </Pressable>
           ))}
+          <Pressable testID="reaction-more" accessibilityRole="button" accessibilityLabel={translateCopy("Tüm emojiler", language)} onPress={() => { setPicker(false); setFull(true); }} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.line : colors.surfaceAlt, borderRadius: 999, height: 30, justifyContent: "center", width: 30 })}>
+            <MaterialCommunityIcons name="plus" size={17} color={colors.primaryDark} />
+          </Pressable>
         </View>
       ) : null}
+      {onReact && full ? <EmojiPickerSheet visible title={translateCopy("Tepki ver", language)} selected={myReaction} onClose={() => setFull(false)} onPick={(e) => onReact(message, e)} /> : null}
       {onReact && message.status !== "failed" ? btn("emoticon-happy-outline", translateCopy("Tepki ver", language), () => setPicker((v) => !v)) : null}
       {message.status !== "failed" ? btn("reply", translateCopy("Yanıtla", language), () => onReply(message)) : null}
       {onEdit && canEdit(message, meId) ? btn("pencil-outline", translateCopy("Düzenle", language), () => onEdit(message)) : null}

@@ -45,6 +45,7 @@ import { displayText } from "@/lib/text";
 import type { Conversation, Lead, Message, Partnership } from "@/lib/types";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
 import { useMessageReactions } from "@/lib/use-message-reactions";
+import { EmojiPickerSheet } from "@/components/emoji-picker";
 import { AttachSheet, ConversationActionSheet, ConversationFlags, EditComposerBar, EditedTag, HoverMessageActions, MessageActionSheet, ReactionChips, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
 import { MessageText } from "@/components/message-text";
 import { getChatDraft, saveChatDraft, useChatDrafts } from "@/lib/chat-drafts";
@@ -146,6 +147,7 @@ function MessagesScreenInner() {
   // Yanıtlanan mesaj (sohbet değişince sıfırlanır), uzun basılan mesaj / sohbet satırı, üzerine gelinen baloncuk.
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [actionMsg, setActionMsg] = useState<Message | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; title: string } | null>(null);
   const [hoverMsgId, setHoverMsgId] = useState<string | null>(null);
@@ -627,6 +629,7 @@ function MessagesScreenInner() {
                   {replyTo && !editing ? <ReplyComposerBar replied={replyTo} authorName={replyTo.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} onCancel={() => setReplyTo(null)} /> : null}
                   <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8 }}>
                     <Pressable testID="chat-attach" accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Ek gönder", language)} onPress={() => setAttachOpen(true)} disabled={attachments.busy} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}>{attachments.busy ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="paperclip" size={20} color={colors.muted} />}</Pressable>
+                    <Pressable testID="chat-emoji" accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Emoji ekle", language)} onPress={() => setEmojiOpen(true)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, height: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1, width: 44 })}><MaterialCommunityIcons name="emoticon-happy-outline" size={20} color={colors.muted} /></Pressable>
                     <TextInput testID="message-composer" maxLength={4000} value={draft} onChangeText={(text) => { setDraft(text); notifyTyping(); }} multiline numberOfLines={1} accessibilityLabel={translateCopy("Mesaj yaz…", language)} placeholder={attachments.progress ?? translateCopy("Mesaj yaz…", language)} placeholderTextColor={colors.muted} onKeyPress={onComposerKeyPress} onContentSizeChange={(e) => setComposerHeight(Math.max(44, Math.min(120, Math.ceil(e.nativeEvent.contentSize.height) + 2)))} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 22, borderWidth: 1, color: colors.ink, flex: 1, fontSize: 14, maxHeight: 120, minHeight: 44, minWidth: 0, paddingHorizontal: 16, paddingVertical: 12, height: composerHeight }} />
                     <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel={translateCopy("Mesajı gönder", language)} disabled={!draft.trim()} onPress={sendDraft} style={({ pressed }) => ({ alignItems: "center", backgroundColor: draft.trim() ? colors.primary : colors.line, borderRadius: 999, height: 44, justifyContent: "center", opacity: pressed ? 0.8 : 1, width: 44 })}><MaterialCommunityIcons name="send" size={19} color="#FFFFFF" /></Pressable>
                   </View>
@@ -712,6 +715,7 @@ function MessagesScreenInner() {
             </View>
           ) : null}
         </View>
+        {emojiOpen ? <EmojiPickerSheet visible closeOnPick={false} onClose={() => setEmojiOpen(false)} onPick={(e) => setDraft((d) => d + e)} /> : null}
         <MessageActionSheet message={actionMsg} meId={currentUser.id} onClose={() => setActionMsg(null)} onReply={startReply} onEdit={startEdit} onReact={(x, e) => void reactions.toggle(x.id, e)} myReaction={actionMsg ? myReactionOf(actionMsg.id) : undefined} onUnsend={(x) => { void unsendMessage(x.id).then((ok) => { if (ok) showToast(translateCopy("Mesaj geri alındı", language)); }); if (replyTo?.id === x.id) setReplyTo(null); }} />
         {conversationSheet}
         <AttachSheet visible={attachOpen} showCamera={false} onClose={() => setAttachOpen(false)} onPick={(src) => void attachFrom(src)} />

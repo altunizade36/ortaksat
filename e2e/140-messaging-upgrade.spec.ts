@@ -242,3 +242,53 @@ test("masaüstü: üzerine gel → tepki + düzenle; favoride fiyat alarmı", as
   await expect.poll(async () => (await one<{ v: string | null }>(`select preferences->>'notify_price_drop_skip:${lid}' as v from profiles where id='${s.buyerId}'`))?.v, { timeout: 15_000 }).toBe("false");
   await ctx.close();
 });
+
+test("her emoji ile tepki: telefonda klavyeden, masaüstünde tam seçiciden; yazı tepki olamaz", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const s = await seed("emoj");
+  const emojiOf = async () => (await one<{ e: string }>(`select emoji as e from message_reactions where message_id='${s.sellerMessageId}' and user_id='${s.buyerId}'`))?.e;
+
+  // Telefon: uzun bas → + → klavyeden yaz
+  const ctx = await browser.newContext({ viewport: devices["iPhone 13"].viewport, locale: "tr-TR", isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const page = await ctx.newPage();
+  await login(page, s.buyerEmail);
+  await page.goto(`/chat/${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Ürün hâlâ satışta, kargo ücretsiz.")).toBeVisible({ timeout: 30_000 });
+  await longPress(page, "Ürün hâlâ satışta, kargo ücretsiz.");
+  await page.getByTestId("reaction-more").last().click();
+  await expect(page.getByTestId("emoji-picker")).toBeVisible();
+  await page.getByTestId("emoji-type-input").fill("merhaba");
+  await expect(page.getByText("Yalnız emoji seçilebilir; harf ve yazı tepki olamaz.")).toBeVisible();
+  await page.getByTestId("emoji-type-input").fill("👍🏽");
+  await expect.poll(emojiOf, { timeout: 15_000 }).toBe("👍🏽");
+  await expect(page.getByTestId("reaction-chips").getByText("👍🏽")).toBeVisible();
+  await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/telefon-ozel-emoji.png" });
+  await ctx.close();
+
+  // Masaüstü: üzerine gel → tepki → + → kategori → bayrak; yazı kutusuna emoji
+  const dctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: "tr-TR" });
+  await dctx.addInitScript(() => { try { localStorage.setItem("ortaksat.cookieConsent.v1", JSON.stringify({ v: 1, analytics: false, marketing: false, at: "t" })); } catch {} });
+  const d = await dctx.newPage();
+  await login(d, s.buyerEmail);
+  await d.goto(`/messages?c=${s.conversationId}`, { waitUntil: "domcontentloaded" });
+  const incoming = d.getByText("Ürün hâlâ satışta, kargo ücretsiz.", { exact: true }).last();
+  await expect(incoming).toBeVisible({ timeout: 30_000 });
+  await incoming.hover();
+  await d.getByRole("button", { name: "Tepki ver", exact: true }).first().click();
+  // Özel seçilen emoji hızlı satırda görünür
+  await expect(d.getByRole("button", { name: "Tepki ver 👍🏽" }).first()).toBeVisible();
+  await d.getByTestId("reaction-more").first().click();
+  await d.getByRole("tab", { name: "Kalpler" }).click();
+  await d.getByRole("button", { name: "Emoji ❤️‍🔥" }).click();
+  await expect.poll(emojiOf, { timeout: 15_000 }).toBe("❤️‍🔥");
+  await expect(d.getByTestId("emoji-picker")).toHaveCount(0);
+  await d.getByTestId("chat-emoji").click();
+  await d.getByRole("tab", { name: "Yüzler" }).click();
+  await d.getByRole("button", { name: "Emoji 😀" }).click();
+  await d.getByRole("button", { name: "Emoji 😍" }).click();
+  await d.getByRole("button", { name: "Kapat" }).last().click();
+  await expect(d.getByTestId("message-composer").last()).toHaveValue("😀😍");
+  await d.screenshot({ path: "e2e-artifacts/messaging-upgrade/masaustu-ozel-emoji.png" });
+  await dctx.close();
+});
