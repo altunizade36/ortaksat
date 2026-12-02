@@ -210,7 +210,7 @@ function ProfileScreenInner() {
               <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>{translateCopy("Güven puanların", language)}</Text>
               <DeskTrustBar label={translateCopy("Satıcı güveni", language)} value={trust.seller.score} />
               <DeskTrustBar label={translateCopy("Ortak güveni", language)} value={trust.partner.score} />
-              <DeskTrustBar label={translateCopy("Yanıt oranı", language)} value={currentUser.responseRate} />
+              {currentUser.responseRate > 0 ? <DeskTrustBar label={translateCopy("Yanıt oranı", language)} value={currentUser.responseRate} /> : null}{/* hesaplanmadığı sürece %0 yanıltıcı (mağazadaki gibi gizli) */}
             </View>
 
             {/* Ortak başarı rozeti/seviyesi — motivasyon (onaylı satışlardan). */}
@@ -313,7 +313,7 @@ function ProfileScreenInner() {
           {isLiveAccount ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t("switchAccounts")} onPress={() => Alert.alert(t("switchAccounts"), translateCopy("Başka bir hesapla girmek için bu cihazdan çıkış yapılacak.", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Çıkış yap ve devam et", language), onPress: () => { void signOut().finally(() => router.replace("/auth" as Href)); } }])} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexBasis: "31%", flexGrow: 1, gap: 6, justifyContent: "center", minHeight: 72, padding: 8 }}>
               <MaterialCommunityIcons name="account-switch-outline" size={21} color={colors.primary} />
-              <Text adjustsFontSizeToFit minimumFontScale={0.82} numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "900" }}>{t("switchAccounts")}</Text>
+              <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 12, fontWeight: "900", lineHeight: 15, textAlign: "center" }}>{t("switchAccounts")}</Text>
             </Pressable>
           ) : null}
           {/* Girişli (canlı) hesapta "Giriş Yap / Kayıt Ol" gösterme — gereksiz/kafa karıştırıcı. */}
@@ -343,7 +343,7 @@ function ProfileScreenInner() {
         <Text selectable style={{ color: colors.ink, fontSize: 18, fontWeight: "900" }}>{translateCopy("Güven puanların", language)}</Text>
         <DeskTrustBar label={translateCopy("Satıcı güveni", language)} value={trust.seller.score} />
         <DeskTrustBar label={translateCopy("Ortak güveni", language)} value={trust.partner.score} />
-        <DeskTrustBar label={translateCopy("Yanıt oranı", language)} value={currentUser.responseRate} />
+        {currentUser.responseRate > 0 ? <DeskTrustBar label={translateCopy("Yanıt oranı", language)} value={currentUser.responseRate} /> : null}
       </Card>
 
       {/* Ortak başarı rozeti/seviyesi — motivasyon (onaylı satışlardan). */}
@@ -462,7 +462,7 @@ function Shortcut({ href, icon, label }: { href: Href; icon: keyof typeof Materi
   return (
     <PressLink href={href} accessibilityLabel={translateCopy(label, language)} pressedOpacity={0.75} style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexBasis: "31%", flexGrow: 1, gap: 6, justifyContent: "center", minHeight: 72, padding: 8 }}>
         <MaterialCommunityIcons name={icon} size={21} color={colors.primary} />
-        <Text adjustsFontSizeToFit minimumFontScale={0.82} numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "900" }}>{translateCopy(label, language)}</Text>
+        <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 12, fontWeight: "900", lineHeight: 15, textAlign: "center" }}>{translateCopy(label, language)}</Text>
     </PressLink>
   );
 }
