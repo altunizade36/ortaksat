@@ -38847,6 +38847,931 @@
    "add": [
     "GES (Güneş Enerjisi) Arazisi"
    ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Clio"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.0 SCe",
+    "1.0 TCe",
+    "1.2",
+    "1.2 TCe",
+    "1.3 TCe",
+    "1.4",
+    "1.5 dCi",
+    "1.5 Blue dCi",
+    "1.6",
+    "1.6 E-Tech Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Megane"
+   ],
+   "add": [
+    "1.2 TCe",
+    "1.3 TCe",
+    "1.4",
+    "1.5 dCi",
+    "1.5 Blue dCi",
+    "1.6",
+    "1.6 dCi",
+    "1.6 E-Tech Plug-in",
+    "1.9 dCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Symbol"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.2",
+    "1.4",
+    "1.5 dCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Fluence"
+   ],
+   "add": [
+    "1.5 dCi",
+    "1.6",
+    "2.0"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Taliant"
+   ],
+   "add": [
+    "1.0 SCe",
+    "1.0 TCe",
+    "1.0 TCe X-Tronic"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Captur"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.0 TCe",
+    "1.3 TCe",
+    "1.5 dCi",
+    "1.6 E-Tech Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Renault",
+    "Captur"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.0 TCe",
+    "1.3 TCe",
+    "1.5 dCi",
+    "1.6 E-Tech Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Renault",
+    "Kangoo"
+   ],
+   "add": [
+    "1.5 dCi",
+    "1.5 Blue dCi",
+    "1.6"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Ticari Araçlar",
+    "Renault",
+    "Kangoo"
+   ],
+   "add": [
+    "1.5 dCi",
+    "1.5 Blue dCi",
+    "1.6"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Fiat",
+    "Egea"
+   ],
+   "add": [
+    "1.3 Multijet",
+    "1.4 Fire",
+    "1.4 T-Jet",
+    "1.5 Hybrid",
+    "1.6 Multijet"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Fiat",
+    "Linea"
+   ],
+   "add": [
+    "1.3 Multijet",
+    "1.4 Fire",
+    "1.4 T-Jet",
+    "1.6 Multijet"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Fiat",
+    "Punto"
+   ],
+   "add": [
+    "1.2",
+    "1.3 Multijet",
+    "1.4"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Fiat",
+    "Doblo"
+   ],
+   "add": [
+    "1.3 Multijet",
+    "1.4 Fire",
+    "1.6 Multijet",
+    "2.0 Multijet"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Toyota",
+    "Corolla"
+   ],
+   "add": [
+    "1.33",
+    "1.4 D-4D",
+    "1.5",
+    "1.6",
+    "1.8 Hybrid",
+    "2.0 Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Toyota",
+    "Yaris"
+   ],
+   "add": [
+    "1.0",
+    "1.33",
+    "1.4 D-4D",
+    "1.5",
+    "1.5 Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Toyota",
+    "C-HR"
+   ],
+   "add": [
+    "1.2 Turbo",
+    "1.8 Hybrid",
+    "2.0 Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Toyota",
+    "C-HR"
+   ],
+   "add": [
+    "1.2 Turbo",
+    "1.8 Hybrid",
+    "2.0 Hybrid"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Honda",
+    "Civic"
+   ],
+   "add": [
+    "1.4 i-VTEC",
+    "1.5 VTEC Turbo",
+    "1.6 i-DTEC",
+    "1.6 i-VTEC",
+    "1.8 i-VTEC",
+    "2.0 e:HEV",
+    "2.0 Type R"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Honda",
+    "City"
+   ],
+   "add": [
+    "1.4",
+    "1.5"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Passat"
+   ],
+   "add": [
+    "1.4 TSI",
+    "1.5 TSI",
+    "1.6 TDI",
+    "1.8 TSI",
+    "2.0 TDI",
+    "2.0 TSI",
+    "1.4 GTE Plug-in"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Golf"
+   ],
+   "add": [
+    "1.0 TSI",
+    "1.2 TSI",
+    "1.4 TSI",
+    "1.5 eTSI",
+    "1.6",
+    "1.6 TDI",
+    "2.0 TDI",
+    "2.0 TSI GTI",
+    "2.0 TSI R"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Polo"
+   ],
+   "add": [
+    "1.0",
+    "1.0 TSI",
+    "1.2 TSI",
+    "1.4",
+    "1.4 TDI",
+    "1.6 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Jetta"
+   ],
+   "add": [
+    "1.2 TSI",
+    "1.4 TSI",
+    "1.6",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Tiguan"
+   ],
+   "add": [
+    "1.4 TSI",
+    "1.5 TSI",
+    "2.0 TDI",
+    "2.0 TSI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Volkswagen",
+    "Tiguan"
+   ],
+   "add": [
+    "1.4 TSI",
+    "1.5 TSI",
+    "2.0 TDI",
+    "2.0 TSI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Volkswagen",
+    "Caddy"
+   ],
+   "add": [
+    "1.5 TSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Ticari Araçlar",
+    "Volkswagen",
+    "Caddy"
+   ],
+   "add": [
+    "1.5 TSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Ford",
+    "Focus"
+   ],
+   "add": [
+    "1.0 EcoBoost",
+    "1.5 EcoBlue",
+    "1.5 TDCi",
+    "1.6",
+    "1.6 TDCi",
+    "1.6 Ti-VCT",
+    "2.0 TDCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Ford",
+    "Fiesta"
+   ],
+   "add": [
+    "1.0 EcoBoost",
+    "1.25",
+    "1.4",
+    "1.4 TDCi",
+    "1.5 TDCi",
+    "1.6 Ti-VCT"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Ticari Araçlar",
+    "Ford",
+    "Transit"
+   ],
+   "add": [
+    "2.0 EcoBlue",
+    "2.2 TDCi",
+    "2.4 TDCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Ticari Araçlar",
+    "Ford",
+    "Transit Custom"
+   ],
+   "add": [
+    "2.0 EcoBlue",
+    "2.2 TDCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Ticari Araçlar",
+    "Ford",
+    "Transit Courier"
+   ],
+   "add": [
+    "1.0 EcoBoost",
+    "1.5 TDCi",
+    "1.5 EcoBlue"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Hyundai",
+    "i20"
+   ],
+   "add": [
+    "1.0 T-GDI",
+    "1.2 MPI",
+    "1.4 CRDi",
+    "1.4 MPI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Hyundai",
+    "Accent Blue"
+   ],
+   "add": [
+    "1.4 CVVT",
+    "1.6 CRDi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Hyundai",
+    "Elantra"
+   ],
+   "add": [
+    "1.6 CRDi",
+    "1.6 MPI",
+    "1.6 CVVT"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Opel",
+    "Astra"
+   ],
+   "add": [
+    "1.2 Turbo",
+    "1.3 CDTI",
+    "1.4",
+    "1.4 Turbo",
+    "1.5 D",
+    "1.6",
+    "1.6 CDTI",
+    "1.6 Turbo"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Opel",
+    "Corsa"
+   ],
+   "add": [
+    "1.2",
+    "1.2 Turbo",
+    "1.3 CDTI",
+    "1.4",
+    "1.5 D"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Peugeot",
+    "301"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.5 BlueHDi",
+    "1.6 HDi",
+    "1.6 VTi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Peugeot",
+    "308"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.5 BlueHDi",
+    "1.6 BlueHDi",
+    "1.6 THP",
+    "1.6 VTi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Peugeot",
+    "208"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.4 HDi",
+    "1.5 BlueHDi",
+    "1.6 BlueHDi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Peugeot",
+    "3008"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.5 BlueHDi",
+    "1.6 BlueHDi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Peugeot",
+    "3008"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.5 BlueHDi",
+    "1.6 BlueHDi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Citroën",
+    "C-Elysee"
+   ],
+   "add": [
+    "1.2 PureTech",
+    "1.5 BlueHDi",
+    "1.6 HDi",
+    "1.6 VTi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Dacia",
+    "Sandero"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.0 SCe",
+    "1.0 TCe",
+    "1.5 dCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Dacia",
+    "Logan"
+   ],
+   "add": [
+    "0.9 TCe",
+    "1.0 SCe",
+    "1.2",
+    "1.5 dCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Dacia",
+    "Duster"
+   ],
+   "add": [
+    "1.0 TCe",
+    "1.3 TCe",
+    "1.5 dCi",
+    "1.6"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Dacia",
+    "Duster"
+   ],
+   "add": [
+    "1.0 TCe",
+    "1.3 TCe",
+    "1.5 dCi",
+    "1.6"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "BMW",
+    "3 Serisi"
+   ],
+   "add": [
+    "316i",
+    "318i",
+    "320i",
+    "320d",
+    "325i",
+    "330i",
+    "330e",
+    "330d",
+    "M340i"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "BMW",
+    "5 Serisi"
+   ],
+   "add": [
+    "520i",
+    "520d",
+    "525d",
+    "530i",
+    "530d",
+    "530e",
+    "540i"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Mercedes-Benz",
+    "C Serisi"
+   ],
+   "add": [
+    "C 180",
+    "C 200",
+    "C 200 d",
+    "C 220 d",
+    "C 250",
+    "C 300",
+    "C 43 AMG"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Mercedes-Benz",
+    "E Serisi"
+   ],
+   "add": [
+    "E 180",
+    "E 200",
+    "E 200 d",
+    "E 220 d",
+    "E 250",
+    "E 300",
+    "E 350"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Audi",
+    "A3"
+   ],
+   "add": [
+    "1.0 TFSI",
+    "1.4 TFSI",
+    "1.5 TFSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Audi",
+    "A4"
+   ],
+   "add": [
+    "1.4 TFSI",
+    "1.8 TFSI",
+    "2.0 TDI",
+    "2.0 TFSI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Audi",
+    "A6"
+   ],
+   "add": [
+    "2.0 TDI",
+    "2.0 TFSI",
+    "3.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Škoda",
+    "Octavia"
+   ],
+   "add": [
+    "1.0 TSI",
+    "1.4 TSI",
+    "1.5 TSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Škoda",
+    "Superb"
+   ],
+   "add": [
+    "1.4 TSI",
+    "1.5 TSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Seat",
+    "Leon"
+   ],
+   "add": [
+    "1.0 TSI",
+    "1.2 TSI",
+    "1.4 TSI",
+    "1.5 TSI",
+    "1.6 TDI",
+    "2.0 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Seat",
+    "Ibiza"
+   ],
+   "add": [
+    "1.0",
+    "1.0 TSI",
+    "1.2 TSI",
+    "1.4",
+    "1.6 TDI"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Kia",
+    "Rio"
+   ],
+   "add": [
+    "1.2 MPI",
+    "1.25",
+    "1.4 CRDi",
+    "1.4 CVVT"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Kia",
+    "Ceed"
+   ],
+   "add": [
+    "1.0 T-GDI",
+    "1.4",
+    "1.4 CRDi",
+    "1.6 CRDi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Nissan",
+    "Micra"
+   ],
+   "add": [
+    "0.9 IG-T",
+    "1.0",
+    "1.2",
+    "1.5 dCi"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Otomobil",
+    "Nissan",
+    "Qashqai"
+   ],
+   "add": [
+    "1.2 DIG-T",
+    "1.3 DIG-T",
+    "1.5 dCi",
+    "1.6 dCi",
+    "1.5 e-Power"
+   ]
+  },
+  {
+   "path": [
+    "Vasıta",
+    "Arazi, SUV & Pickup",
+    "Nissan",
+    "Qashqai"
+   ],
+   "add": [
+    "1.2 DIG-T",
+    "1.3 DIG-T",
+    "1.5 dCi",
+    "1.6 dCi",
+    "1.5 e-Power"
+   ]
   }
  ]
 }
