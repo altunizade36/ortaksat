@@ -47,6 +47,7 @@ import { showToast } from "@/lib/toast";
 import { DisputeModal } from "@/components/dispute-modal";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
 import { WebContainer } from "@/components/web-container";
+import { leadLabel } from "@/lib/lead-status";
 
 // Tek kaynak: lib/status-labels.ts (mobil kazanç ekranı ve Kazançlarım ile aynı etiketler).
 const saleLabels: Record<SaleStatus, string> = saleStatusLabels;
@@ -1043,7 +1044,7 @@ function SellerScreenInner() {
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                       <StatusPill label={sourceLabels[lead.source]} />
                       <StatusPill label={intentLabels[lead.intent]} tone={lead.intent === "hot" ? "warning" : "info"} />
-                      <StatusPill label={lead.status === "converted" ? "Satışa döndü" : lead.status === "interested" ? "İlgileniyor" : lead.status === "contacted" ? "Arandı" : lead.status === "lost" ? "Kayıp" : "Yeni"} tone={lead.status === "converted" ? "success" : "info"} />
+                      <StatusPill label={leadLabel(lead.status)} tone={lead.status === "converted" ? "success" : "info"} />
                     </View>
                     <Text selectable style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{lead.note}</Text>
                     {!isConverted ? (

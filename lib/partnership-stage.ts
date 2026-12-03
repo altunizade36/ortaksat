@@ -46,7 +46,7 @@ export function partnershipStage(partnership: Partnership, leads: Lead[], sales:
   if (lead) {
     if (lead.status === "converted") return stage("sold");
     if (lead.status === "interested") return stage("awaiting_sale");
-    if (lead.status === "contacted") return stage("talking");
+    if (lead.status === "contacted" || lead.status === "appointment" || lead.status === "offer_made") return stage("talking");
     return stage("customer");
   }
   return stage("accepted");

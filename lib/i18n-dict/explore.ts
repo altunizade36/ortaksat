@@ -303,4 +303,10 @@ export const exploreDict: Record<string, string> = {
   "Genelde birkaç gün içinde yanıt verir": "Usually responds within a few days",
   "Bugün aktif": "Active today",
   "Bu hafta aktif": "Active this week",
+  "Müşteri bulundu": "Customer found",
+  "İlk görüşme yapıldı": "First contact made",
+  "Randevu alındı": "Appointment set",
+  "Teklif verildi": "Offer made",
+  "Satın almaya hazır": "Ready to buy",
+  "Vazgeçti": "Dropped out",
 };

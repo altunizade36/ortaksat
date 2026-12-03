@@ -20,6 +20,7 @@ import {MobileButton,MobileCard,MobileChip,MobileField,MobileScreen,IconButton,m
 import {showToast} from "@/lib/toast";
 import {fetchMyPartnershipNote,saveMyPartnershipNote} from "@/lib/partnership-notes";
 import type {LeadStatus} from "@/lib/types";
+import { LEAD_LABELS, nextLeadSteps } from "@/lib/lead-status";
 // Anlamsal "kazanç/aktif" yeşili (teal değil): successSoft zemin üstünde AA okunur koyu ton.
 const GREEN_INK="#0645C9";
 // Kart başlığı biçimi — tek kaynak lib/status-labels.ts (eski ad geriye dönük uyum için korunur).
@@ -34,7 +35,7 @@ export function MobilePartnershipContent({listing,partnership}:{listing:Listing;
  useEffect(()=>{let alive=true;setSavedNote(null);void fetchMyPartnershipNote(partnership.id,meId).then(value=>{if(!alive||value===null)return;setSavedNote(value);setPrivateNote(value);});return()=>{alive=false;};},[partnership.id,meId]);
  async function saveNote(){if(noteBusy)return;setNoteBusy(true);try{const ok=await saveMyPartnershipNote(partnership.id,meId,privateNote);if(ok){setSavedNote(privateNote.trim());showToast(privateNote.trim()?"Notun kaydedildi.":"Notun silindi.");}else showToast("Not kaydedilemedi. Tekrar dene.");}finally{setNoteBusy(false);}}
  const myLeads=store.leads.filter(lead=>lead.partnershipId===partnership.id).sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
- const leadLabel:Record<LeadStatus,string>={new:"Müşteri bulundu",contacted:"İlk görüşme yapıldı",interested:"Satın almaya hazır",converted:"Satışa döndü",lost:"Vazgeçti"};
+ const leadLabel=LEAD_LABELS;
  function addLead(){
   const name=buyerName.trim(),phone=buyerPhone.trim();
   if(name.length<2){setLeadError("Müşterinin adını yaz.");return;}
@@ -76,7 +77,7 @@ export function MobilePartnershipContent({listing,partnership}:{listing:Listing;
    </View>}
    {myLeads.map(lead=>{const locked=lead.status==="converted";return <View key={lead.id} style={{borderTopWidth:1,borderColor:mobile.line,paddingTop:9,gap:6}}>
     <View style={[ms.row,{justifyContent:"space-between",alignItems:"flex-start"}]}><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={{color:mobile.ink,fontSize:14,fontWeight:"700"}}>{lead.buyerName||"Müşteri"}</Text><Text style={ms.muted}>{new Date(lead.createdAt).toLocaleDateString("tr-TR")}{lead.note?` · ${lead.note}`:""}</Text></View><Text style={{color:lead.status==="lost"?mobile.muted:mobile.teal,fontSize:12,fontWeight:"800"}}>{leadLabel[lead.status]}</Text></View>
-    {!locked&&active&&<View style={ms.wrap}>{(["contacted","interested","lost"] as LeadStatus[]).filter(next=>next!==lead.status).map(next=><MobileChip key={next} label={leadLabel[next]} onPress={()=>store.updateLeadStatus(lead.id,next)}/>)}</View>}
+    {!locked&&active&&<View style={ms.wrap}>{nextLeadSteps(lead.status).map(next=><MobileChip key={next} label={leadLabel[next]} onPress={()=>store.updateLeadStatus(lead.id,next)}/>)}</View>}
    </View>;})}
    {!myLeads.length&&!leadForm&&<Text style={ms.muted}>{owner?"Henüz müşteri bildirilmedi.":"Henüz müşteri eklemedin."}</Text>}
   </MobileCard>}

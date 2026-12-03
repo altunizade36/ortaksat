@@ -49,6 +49,20 @@ function Inner() {
   }, [mode, category]);
   useEffect(() => { load(); }, [load]);
 
+  // Kategori sayaçları: tüm açık talepler bir kez okunur; talebi olan kategoriler öne alınır.
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (mode !== "feed") return;
+    loadPartnerRequestFeed({ limit: 300 }).then((rows) => {
+      const c: Record<string, number> = {};
+      rows.forEach((r) => { if (r.category) c[r.category] = (c[r.category] ?? 0) + 1; });
+      setCounts(c);
+      setTotal(rows.length);
+    }).catch(() => {});
+  }, [mode, showCreate]);
+  const orderedCategories = [...TOP_CATEGORIES].sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
+
   const pad = 12;
   const maxW = Math.min(width, PAGE_MAX_WIDTH);
 
@@ -94,8 +108,8 @@ function Inner() {
         {/* Kategori filtresi (yalnız feed) */}
         {mode === "feed" ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 2 }} style={{ flexGrow: 0, marginBottom: 12 }}>
-            <Chip tone="primary" active={category === null} label={t("Tümü")} onPress={() => setCategory(null)} />
-            {TOP_CATEGORIES.map((c) => <Chip key={c} tone="primary" active={category === c} label={t(categoryChipLabel(c))} onPress={() => setCategory(category === c ? null : c)} />)}
+            <Chip tone="primary" active={category === null} label={total ? `${t("Tümü")} (${total})` : t("Tümü")} onPress={() => setCategory(null)} />
+            {orderedCategories.map((c) => <Chip key={c} tone="primary" active={category === c} label={counts[c] ? `${t(categoryChipLabel(c))} (${counts[c]})` : t(categoryChipLabel(c))} onPress={() => setCategory(category === c ? null : c)} />)}
           </ScrollView>
         ) : null}
 

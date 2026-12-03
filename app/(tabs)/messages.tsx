@@ -56,6 +56,7 @@ import { isComposerSendKey } from "@/lib/composer-keys";
 import { usePairBlocked } from "@/lib/use-pair-blocked";
 import { useScreenActive } from "@/lib/use-screen-active";
 import { useStore } from "@/lib/use-store";
+import { leadLabel } from "@/lib/lead-status";
 
 type InboxFilter = "all" | "unread" | "action" | "sales" | "buyers" | "sellers" | "partner";
 
@@ -905,6 +906,7 @@ function leadStatusText(status: Lead["status"], t: (key: string) => string) {
   if (status === "new") return t("leadNew");
   if (status === "contacted") return t("leadContacted");
   if (status === "interested") return t("leadInterested");
+  if (status === "appointment" || status === "offer_made") return leadLabel(status);
   if (status === "converted") return t("leadConverted");
   return t("leadLost");
 }

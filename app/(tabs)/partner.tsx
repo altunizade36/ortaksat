@@ -47,6 +47,7 @@ import { useStore } from "@/lib/use-store";
 import { saleStatusLabels } from "@/lib/status-labels";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
 import { WebContainer } from "@/components/web-container";
+import { LEAD_LABELS, leadLabel, nextLeadSteps } from "@/lib/lead-status";
 
 // Tek kaynak: lib/status-labels.ts (mobil kazanç ekranı ve Kazançlarım ile aynı etiketler).
 const saleLabels: Record<SaleStatus, string> = saleStatusLabels;
@@ -1173,14 +1174,15 @@ function PartnershipCard({ listing, partnership, listingLeads, listingSales, cli
         <View key={lead.id} style={{ backgroundColor: colors.surfaceAlt, borderRadius: 8, gap: 6, padding: 12 }}>
           <Text selectable style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{[lead.buyerName, lead.buyerPhone].filter(Boolean).join(" · ")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            <StatusPill label={lead.status === "converted" ? "Satışa döndü" : lead.status === "interested" ? "İlgileniyor" : lead.status === "contacted" ? "İletişimde" : lead.status === "lost" ? "Kayıp" : "Yeni"} tone={lead.status === "converted" ? "success" : "info"} />
+            <StatusPill label={leadLabel(lead.status)} tone={lead.status === "converted" ? "success" : "info"} />
             <StatusPill label={sourceLabels[lead.source]} />
             <StatusPill label={intentLabels[lead.intent]} tone={lead.intent === "hot" ? "warning" : "info"} />
           </View>
           <Text selectable style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{lead.note}</Text>
           {lead.status !== "converted" ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {([["contacted", "İletişimde"], ["interested", "İlgileniyor"], ["lost", "Kayıp"]] as const).map(([st, lbl]) => {
+              {nextLeadSteps(lead.status).map((st) => {
+                const lbl = LEAD_LABELS[st];
                 const on = lead.status === st;
                 return (
                   <Pressable key={st} onPress={() => actions.updateLeadStatus(lead.id, st)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 40, paddingHorizontal: 12, paddingVertical: 6 }}>
