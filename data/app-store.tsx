@@ -1,3 +1,4 @@
+import { recordHappyMoment } from "@/lib/review-prompt";
 import { resetInboxPrefs } from "@/lib/inbox-prefs";
 import { BUSINESS_CONTRACT_VERSION } from "@/lib/business-account";
 import { storeAppleAuthorizationCode, storeAppleWebRefreshToken } from "@/lib/apple-token";
@@ -2166,6 +2167,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
         }
         setAuthError(undefined);
         setListings((items) => [listing, ...items]);
+        if (listing.status === "active") recordHappyMoment("listing_published");
         return listing;
       },
       async updateListing(listingId, input, publish = false) {
@@ -2496,6 +2498,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
           setListings((items) => items.map((l) => (l.id === listing.id ? listing : l)));
         }, "Satış kaydı oluşturulamadı. Bağlantını kontrol edip tekrar dene.");
         // Stok düşümü artık record_sale RPC'sinde (atomik) — ayrı yazım YOK (çift düşüm olmasın).
+        recordHappyMoment("sale_recorded");
         return sale;
       },
       async joinListing(listingId, input, fallbackListing) {
@@ -2653,6 +2656,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
           )
         );
         notify(partnership.partnerId, "application", "Ortaklık kabul edildi", `${listing.title} için ortaklığın aktif. Satıcıyla iletişim kurarak satışa katkı sağlayabilirsin.`, { listingId: listing.id, partnershipId: partnership.id });
+        recordHappyMoment("partnership_approved");
         return true;
         } finally {partnershipWrites.current.delete(writeKey);}
       },
@@ -2851,6 +2855,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       async sellerRespondOffer(offerId, action, counterAmount) {
         const ok = await offerSellerRespondLive(offerId, action, counterAmount);
         if (!ok) { setSyncError("Teklif yanıtlanamadı. Tekrar dene."); return false; }
+        if (action === "accepted") recordHappyMoment("offer_accepted");
         { const rows = await fetchOffersResultLive(); if (rows) setOffers(rows); } // gerçek durum/tutar sunucudan; okuma başarısızsa eldekini EZME
         return true;
       },
@@ -2859,6 +2864,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       async buyerOfferAction(offerId, action) {
         const ok = await offerBuyerActionLive(offerId, action);
         if (!ok) { setSyncError("İşlem yapılamadı. Tekrar dene."); return false; }
+        if (action === "accept_counter") recordHappyMoment("offer_accepted");
         { const rows = await fetchOffersResultLive(); if (rows) setOffers(rows); }
         return true;
       },

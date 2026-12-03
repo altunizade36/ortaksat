@@ -164,6 +164,93 @@ async function submitForReview(versionString, buildNumber) {
   console.log(`İncelemeye gönderildi: ${sent.attributes.state}`);
 }
 
+/**
+ * ASO (mağaza araması) — `aso`: ad, alt başlık, anahtar kelimeler, tanıtım metni (tüm diller) okunur.
+ * `aso-yaz <dosya.json>`: {"tr": {"name","subtitle","keywords","promotionalText"}} biçiminde yazar.
+ * Ad/alt başlık yalnız DÜZENLENEBİLİR appInfo'da (sürüm hazırlanırken) değişir; anahtar kelime sürüm sayfasındadır.
+ * Tanıtım metni (promotionalText) incelemesiz, her an değişebilir. Sınırlar: ad 30, alt başlık 30, anahtar kelime 100.
+ */
+async function appInfoLocs() {
+  const infos = (await api(`/v1/apps/${APP_ID}/appInfos`)).data;
+  const editable = infos.find((i) => /PREPARE_FOR_SUBMISSION|WAITING_FOR_REVIEW|DEVELOPER_REJECTED|REJECTED/.test(i.attributes.appStoreState ?? i.attributes.state ?? "")) ?? infos[0];
+  const locs = (await api(`/v1/appInfos/${editable.id}/appInfoLocalizations?limit=50`)).data;
+  return { info: editable, locs };
+}
+async function asoRead() {
+  const { info, locs } = await appInfoLocs();
+  const version = await editableVersion();
+  const vlocs = (await api(`/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations?limit=50`)).data;
+  console.log(`appInfo durumu: ${info.attributes.appStoreState ?? info.attributes.state} · sürüm ${version.attributes.versionString} ${version.attributes.appStoreState}`);
+  const cats = await api(`/v1/appInfos/${info.id}?include=primaryCategory,secondaryCategory`).catch(() => null);
+  if (cats?.included) console.log(`Kategoriler: ${cats.included.map((c) => c.id).join(", ")}`);
+  for (const l of locs) {
+    const v = vlocs.find((x) => x.attributes.locale === l.attributes.locale)?.attributes ?? {};
+    console.log(`
+[${l.attributes.locale}]`);
+    console.log(`  ad (${(l.attributes.name ?? "").length}/30): ${l.attributes.name}`);
+    console.log(`  alt başlık (${(l.attributes.subtitle ?? "").length}/30): ${l.attributes.subtitle ?? "—"}`);
+    console.log(`  anahtar kelimeler (${(v.keywords ?? "").length}/100): ${v.keywords ?? "—"}`);
+    console.log(`  tanıtım metni (${(v.promotionalText ?? "").length}/170): ${v.promotionalText ?? "—"}`);
+    console.log(`  açıklama: ${(v.description ?? "").length} karakter`);
+  }
+}
+async function asoWrite(file) {
+  const want = JSON.parse(readFileSync(resolve(file), "utf8"));
+  const { locs } = await appInfoLocs();
+  const version = await editableVersion();
+  const vlocs = (await api(`/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations?limit=50`)).data;
+  for (const [locale, w] of Object.entries(want)) {
+    if (w.name && w.name.length > 30) throw new Error(`${locale} ad 30'u aşıyor`);
+    if (w.subtitle && w.subtitle.length > 30) throw new Error(`${locale} alt başlık 30'u aşıyor`);
+    if (w.keywords && w.keywords.length > 100) throw new Error(`${locale} anahtar kelime 100'ü aşıyor`);
+    const l = locs.find((x) => x.attributes.locale === locale);
+    if (l && (w.name || w.subtitle)) {
+      await api(`/v1/appInfoLocalizations/${l.id}`, "PATCH", { data: { type: "appInfoLocalizations", id: l.id, attributes: { ...(w.name ? { name: w.name } : {}), ...(w.subtitle ? { subtitle: w.subtitle } : {}) } } });
+      console.log(`[${locale}] ad/alt başlık yazıldı`);
+    }
+    const v = vlocs.find((x) => x.attributes.locale === locale);
+    if (v && (w.keywords || w.promotionalText)) {
+      await api(`/v1/appStoreVersionLocalizations/${v.id}`, "PATCH", { data: { type: "appStoreVersionLocalizations", id: v.id, attributes: { ...(w.keywords ? { keywords: w.keywords } : {}), ...(w.promotionalText ? { promotionalText: w.promotionalText } : {}) } } });
+      console.log(`[${locale}] anahtar kelime/tanıtım metni yazıldı (sürüm ${version.attributes.versionString})`);
+    }
+    if (!l && !v) console.log(`[${locale}] bu dilde sayfa yok — atlandı`);
+  }
+}
+
+/** `aso-dil <dosya.json>`: {"en-GB": {name, subtitle, keywords, promotionalText, description, whatsNew}} — dil sayfası yoksa OLUŞTURUR
+ *  (gizlilik/destek bağlantıları Türkçe sayfadan kopyalanır; ekran görüntüsü verilmezse birincil dilinkiler kullanılır). */
+async function asoAddLocale(file) {
+  const want = JSON.parse(readFileSync(resolve(file), "utf8"));
+  const { info, locs } = await appInfoLocs();
+  const version = await editableVersion();
+  const vlocs = (await api(`/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations?limit=50`)).data;
+  const trInfo = locs.find((l) => l.attributes.locale === LOCALE)?.attributes ?? {};
+  const trVer = vlocs.find((l) => l.attributes.locale === LOCALE)?.attributes ?? {};
+  for (const [locale, w] of Object.entries(want)) {
+    for (const [k, lim] of [["name", 30], ["subtitle", 30], ["keywords", 100], ["promotionalText", 170]]) if (w[k] && w[k].length > lim) throw new Error(`${locale} ${k} ${lim}'u aşıyor`);
+    let l = locs.find((x) => x.attributes.locale === locale);
+    const infoAttrs = { name: w.name, subtitle: w.subtitle, privacyPolicyUrl: trInfo.privacyPolicyUrl };
+    if (!l) {
+      l = (await api("/v1/appInfoLocalizations", "POST", { data: { type: "appInfoLocalizations", attributes: { locale, ...infoAttrs }, relationships: { appInfo: { data: { type: "appInfos", id: info.id } } } } })).data;
+      console.log(`[${locale}] uygulama bilgisi sayfası oluşturuldu`);
+    } else {
+      await api(`/v1/appInfoLocalizations/${l.id}`, "PATCH", { data: { type: "appInfoLocalizations", id: l.id, attributes: { name: w.name, subtitle: w.subtitle } } });
+      console.log(`[${locale}] ad/alt başlık güncellendi`);
+    }
+    const verAttrs = { description: w.description, keywords: w.keywords, promotionalText: w.promotionalText, whatsNew: w.whatsNew, supportUrl: trVer.supportUrl, marketingUrl: trVer.marketingUrl };
+    for (const k of Object.keys(verAttrs)) if (verAttrs[k] == null) delete verAttrs[k];
+    const v = vlocs.find((x) => x.attributes.locale === locale);
+    if (!v) {
+      await api("/v1/appStoreVersionLocalizations", "POST", { data: { type: "appStoreVersionLocalizations", attributes: { locale, ...verAttrs }, relationships: { appStoreVersion: { data: { type: "appStoreVersions", id: version.id } } } } });
+      console.log(`[${locale}] sürüm ${version.attributes.versionString} sayfası oluşturuldu`);
+    } else {
+      delete verAttrs.supportUrl; delete verAttrs.marketingUrl;
+      await api(`/v1/appStoreVersionLocalizations/${v.id}`, "PATCH", { data: { type: "appStoreVersionLocalizations", id: v.id, attributes: verAttrs } });
+      console.log(`[${locale}] sürüm sayfası güncellendi`);
+    }
+  }
+}
+
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === "durum") await status();
@@ -171,6 +258,9 @@ try {
   else if (command === "gonder" && rest[0] && rest[1]) await submitForReview(rest[0], rest[1]);
   else if (command === "gorseller") await uploadScreenshots(rest.includes("--degistir"));
   else if (command === "inceleme-hesabi" && rest[0]) await setReviewAccount(rest[0]);
+  else if (command === "aso") await asoRead();
+  else if (command === "aso-yaz" && rest[0]) await asoWrite(rest[0]);
+  else if (command === "aso-dil" && rest[0]) await asoAddLocale(rest[0]);
   else { console.error("Kullanım: node scripts/app-store-connect.mjs durum | gorseller [--degistir] | inceleme-hesabi <dosya>"); process.exit(1); }
 } catch (error) {
   console.error("HATA:", error.message);

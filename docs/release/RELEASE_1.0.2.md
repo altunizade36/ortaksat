@@ -39,3 +39,21 @@ Mesajlaşma baştan güçlendi: mesajlara yanıt ver, 15 dakika içinde düzenle
 5. Doğrulama: `node scripts/app-store-connect.mjs durum`, `node scripts/play-store.mjs durum`.
 
 Hızlandırılmış inceleme isteği yalnız kullanıcı tarafından Apple web formundan yapılır.
+
+## Mağaza araması (ASO) — 2026-12-03, 1.0.2 kaydına YAZILDI (sürüm onaylanınca canlı)
+
+Ölçüm: `itunes.apple.com/search?country=tr` ile sıra (`python scripts/aso-rank.py "k1|k2"`). Genel kelimeler (ikinci el, ilan, emlak)
+devlerin; hedef rekabeti düşük + niyeti yüksek kelimelerde ilk 3: satış ortaklığı (9 sonuç), satış ortağı (12),
+ortaklık (12), ortak ol (21), ücretsiz ilan ver (8), link paylaş kazan (6), evden para kazan (15), komisyoncu (17),
+komisyon kazan (biz 4.), sat kazan (biz 12.).
+
+- tr ad: `OrtakSat: Ortak Ol, Sat Kazan` · alt başlık: `Satış ortaklığı, ücretsiz ilan`
+- tr anahtar: `komisyon,ortağı,ortaklık,paylaş,ver,komisyoncu,evden,para,link,referans,emlak,vasıta,ikinci,el,gelir`
+  (ad/alt başlıktaki kelimeler TEKRAR edilmez; Apple alanları birleştirir)
+- en-GB sayfası EKLENDİ (Türkiye mağazasında ikinci dizinlenen dil): `OrtakSat: Affiliate Selling` /
+  `Earn commission, free listings` / affiliate,commission,referral,marketplace,classifieds,sell,earn,partner,reseller,used,secondhand
+- Okuma/yazma: `node scripts/app-store-connect.mjs aso | aso-yaz <json> | aso-dil <json>`
+- Uygulama içi puan isteği (expo-store-review, YENİ yerel modül → bu derlemeyle gelir): `lib/review-prompt.ts`;
+  ilan yayını / teklif kabulü / ortaklık onayı / satış kaydında, ≥2 olay + ≥2 gün + 90 gün arayla.
+- Rakip marka adları (sahibinden, letgo, dolap…) anahtar kelimeye YAZILMAZ (Apple 2.3.7 reddi).
+- Sonraki ölçüm: yayından 1–2 hafta sonra aso-rank.py ile aynı kelimeler; puan sayısı arttıkça genel kelimeler denenir.
