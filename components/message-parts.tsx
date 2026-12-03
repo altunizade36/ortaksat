@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Modal, Platform, Pressable, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -384,3 +384,35 @@ export function EditedTag({ mine }: { mine: boolean }) {
   const { language } = useLanguage();
   return <Text style={{ color: mine ? "#DCE7F7" : colors.muted, fontSize: 10, fontStyle: "italic" }}>{translateCopy("düzenlendi", language)}</Text>;
 }
+
+/**
+ * Yanıt alıntısına dokununca ORİJİNAL mesaja kaydır + kısa süre vurgula (WhatsApp gibi).
+ * Web: satırın nativeID'si (msg-<id>) DOM'da bulunup ortalanır. Uygulama: satırın onLayout konumu ile scrollTo.
+ * Not: uygulamada satır ScrollView'ın DOĞRUDAN çocuğu olmalı (onLayout y'si içeriğe göre ölçülür).
+ */
+export function useJumpToMessage(scrollRef: { current: { scrollTo: (o: { y: number; animated?: boolean }) => void } | null }) {
+  const { language } = useLanguage();
+  const ys = useRef(new Map<string, number>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const jump = useCallback((id: string | undefined) => {
+    if (!id) return;
+    let found = false;
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      const el = document.getElementById(`msg-${id}`);
+      if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); found = true; }
+    } else {
+      const y = ys.current.get(id);
+      if (y != null) { scrollRef.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); found = true; }
+    }
+    if (!found) { showToast(translateCopy("Bu mesaj daha eski geçmişte; yukarı kaydırıp yükleyebilirsin", language)); return; }
+    setHighlightId(id);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHighlightId(null), 1600);
+  }, [language, scrollRef]);
+  const onLayoutFor = useCallback((id: string) => (e: { nativeEvent: { layout: { y: number } } }) => { ys.current.set(id, e.nativeEvent.layout.y); }, []);
+  return { jump, highlightId, onLayoutFor };
+}
+
+/** Vurgulanan (alıntıdan gidilen) mesaj satırının arka planı. */
+export const JUMP_HIGHLIGHT_BG = "rgba(6,69,201,0.12)";

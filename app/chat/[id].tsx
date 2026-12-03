@@ -43,7 +43,7 @@ import type { Message } from "@/lib/types";
 import { useForegroundRefresh } from "@/lib/use-foreground-refresh";
 import { useStore } from "@/lib/use-store";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
-import { EditComposerBar, EditedTag, ReactionChips } from "@/components/message-parts";
+import { EditComposerBar, EditedTag, JUMP_HIGHLIGHT_BG, ReactionChips, useJumpToMessage } from "@/components/message-parts";
 import { useMessageReactions, type Reaction } from "@/lib/use-message-reactions";
 import { AttachSheet, MessageActionSheet, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
 import { MessageText } from "@/components/message-text";
@@ -163,6 +163,7 @@ function ChatScreenInner() {
   const older = useOlderMessages(conversationId, conversationMessages);
   const unreadMarkerId = useUnreadMarker(conversationId, conversationMessages, currentUser.id);
   const reactions = useMessageReactions(conversationId, currentUser.id);
+  const jumper = useJumpToMessage(scrollRef as never);
 
   if (isWideWeb) {
     return (
@@ -381,7 +382,7 @@ function ChatScreenInner() {
         ) : null}
         {/* PERF: baloncuklar memo'lu ayrı bileşende → composer'a her tuş vuruşunda (body
             state) TÜM mesaj listesi yeniden çizilmez; yalnız mesajlar değişince çizilir. */}
-        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} unreadMarkerId={unreadMarkerId} reactions={reactions.byMessage} onReact={reactions.toggle} />
+        <MessageBubbles messages={conversationMessages} currentUserId={currentUser.id} otherName={otherUser?.name ?? translateCopy("Kullanıcı", language)} language={language} onRetry={retryMessage} onImagePress={setLightboxUri} onLongPress={setActionMsg} unreadMarkerId={unreadMarkerId} reactions={reactions.byMessage} onReact={reactions.toggle} highlightId={jumper.highlightId} onJump={jumper.jump} />
         <ConversationOfferCard key={currentConversation.id} conversation={currentConversation} listing={listing} />
       </ScrollView>
         {/* "En alta in" FAB — yalnız yukarı kaydırıldığında; yukarıdayken yeni mesaj
@@ -538,10 +539,12 @@ function ChatScreenInner() {
 
 // Mesaj baloncukları — memo'lu: yalnız `messages`/`currentUserId`/`language` değişince
 // yeniden çizilir (composer yazarken parent re-render'ından etkilenmez → akıcı yazım).
-const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress, unreadMarkerId, reactions, onReact }: {
+const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, otherName, language, onRetry, onImagePress, onLongPress, unreadMarkerId, reactions, onReact, highlightId, onJump }: {
   unreadMarkerId?: string;
   reactions: Map<string, Reaction[]>;
   onReact: (messageId: string, emoji: string) => void;
+  highlightId: string | null;
+  onJump: (id: string | undefined) => void;
   messages: Message[];
   currentUserId: string;
   otherName: string;
@@ -561,7 +564,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
         const grouped = Boolean(prevMsg) && prevMsg.senderId === message.senderId && !showDay;
         const lastOfGroup = !nextMsg || nextMsg.senderId !== message.senderId || chatMsgDay(nextMsg.createdAt) !== chatMsgDay(message.createdAt);
         return (
-          <View key={message.id} style={{ gap: 6, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
+          <View key={message.id} nativeID={`msg-${message.id}`} style={{ backgroundColor: highlightId === message.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12, gap: 6, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
             {showDay ? (
               <View style={{ alignItems: "center", marginVertical: 3 }}>
                 <View style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 3 }}>
@@ -575,7 +578,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
               <Pressable testID="chat-bubble" delayLongPress={320} onLongPress={() => onLongPress(message)} accessibilityHint={translateCopy("Seçenekler için basılı tut", language)} style={{ backgroundColor: message.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "82%", overflow: "hidden", paddingHorizontal: message.attachmentType === "image" ? 4 : 13, paddingVertical: message.attachmentType === "image" ? 4 : 8 }}>
                 {message.deletedAt ? <UnsentBody mine={mine} /> : null}
                 {message.replyToId && !message.deletedAt ? (
-                  <ReplyQuote replied={byId.get(message.replyToId)} mine={mine} authorName={byId.get(message.replyToId)?.senderId === currentUserId ? translateCopy("Sen", language) : otherName} />
+                  <ReplyQuote replied={byId.get(message.replyToId)} mine={mine} authorName={byId.get(message.replyToId)?.senderId === currentUserId ? translateCopy("Sen", language) : otherName} onPress={() => onJump(message.replyToId)} />
                 ) : null}
                 {message.attachmentType === "image" && message.attachmentUrl ? (
                   <Pressable accessibilityRole="imagebutton" accessibilityLabel={translateCopy("Görseli büyüt", language)} onPress={() => message.attachmentUrl && onImagePress(message.attachmentUrl)}>
@@ -616,7 +619,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
       })}
     </>
   );
-}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName && a.unreadMarkerId === b.unreadMarkerId && a.reactions === b.reactions);
+}, (a, b) => a.messages === b.messages && a.currentUserId === b.currentUserId && a.language === b.language && a.otherName === b.otherName && a.unreadMarkerId === b.unreadMarkerId && a.reactions === b.reactions && a.highlightId === b.highlightId);
 
 function chatMsgTime(createdAt: string) {
   const m = /\d{2}:\d{2}/.exec(createdAt);

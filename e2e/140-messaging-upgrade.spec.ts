@@ -65,6 +65,9 @@ test("telefon: yanıtla, geri al, sessize al, bildirim sil", async ({ browser })
   await page.getByRole("button", { name: "Gönder" }).last().click();
   await expect.poll(async () => (await one<{ r: string | null }>(`select reply_to_id::text as r from messages where conversation_id='${s.conversationId}' and sender_id='${s.buyerId}' order by created_at desc limit 1`))?.r, { timeout: 20_000 }).toBe(s.sellerMessageId);
   await expect(page.getByTestId("reply-bar")).toHaveCount(0);
+  // Alıntıya dokun → orijinal mesaj vurgulanır
+  await page.getByRole("button", { name: /^Yanıtlanan mesaj:/ }).last().click();
+  await expect.poll(async () => page.evaluate((id) => getComputedStyle(document.getElementById(`msg-${id}`)!).backgroundColor, s.sellerMessageId), { timeout: 5_000 }).toBe("rgba(6, 69, 201, 0.12)");
   await page.screenshot({ path: "e2e-artifacts/messaging-upgrade/telefon-yanit.png" });
 
   // Geri al

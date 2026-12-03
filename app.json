@@ -18,7 +18,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "OrtakSat; ilan fotoğrafı ve videosu, profil fotoğrafı ve mesaj, destek, şikâyet ya da doğrulama eki seçebilmen için galerine erişir.",
-        "NSCameraUsageDescription": "OrtakSat; ilan fotoğrafını ve profil fotoğrafını doğrudan çekebilmen için kameraya erişir.",
+        "NSCameraUsageDescription": "OrtakSat; ilan fotoğrafını, profil fotoğrafını ve mesajlarda paylaşacağın fotoğrafı doğrudan çekebilmen için kameraya erişir.",
         "NSLocationWhenInUseUsageDescription": "OrtakSat; yakınındaki ilanları göstermek, ilan konumunu doldurmak ve istersen sohbette konum paylaşmak için konumunu kullanır.",
         "CFBundleDevelopmentRegion": "tr",
         "CFBundleLocalizations": [
@@ -124,7 +124,7 @@
         "expo-image-picker",
         {
           "photosPermission": "OrtakSat; ilan fotoğrafı ve videosu, profil fotoğrafı ve mesaj, destek, şikâyet ya da doğrulama eki seçebilmen için galerine erişir.",
-          "cameraPermission": "OrtakSat; ilan fotoğrafını ve profil fotoğrafını doğrudan çekebilmen için kameraya erişir.",
+          "cameraPermission": "OrtakSat; ilan fotoğrafını, profil fotoğrafını ve mesajlarda paylaşacağın fotoğrafı doğrudan çekebilmen için kameraya erişir.",
           "microphonePermission": false
         }
       ],

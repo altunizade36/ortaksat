@@ -46,7 +46,7 @@ import type { Conversation, Lead, Message, Partnership } from "@/lib/types";
 import { useInboxPrefs } from "@/lib/inbox-prefs";
 import { useMessageReactions } from "@/lib/use-message-reactions";
 import { EmojiPickerSheet } from "@/components/emoji-picker";
-import { AttachSheet, ConversationActionSheet, ConversationFlags, EditComposerBar, EditedTag, HoverMessageActions, MessageActionSheet, ReactionChips, ReplyComposerBar, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
+import { AttachSheet, ConversationActionSheet, ConversationFlags, EditComposerBar, EditedTag, HoverMessageActions, MessageActionSheet, ReactionChips, ReplyComposerBar, JUMP_HIGHLIGHT_BG, useJumpToMessage, ReplyQuote, UnreadDivider, UnsentBody, useUnreadMarker } from "@/components/message-parts";
 import { MessageText } from "@/components/message-text";
 import { getChatDraft, saveChatDraft, useChatDrafts } from "@/lib/chat-drafts";
 import { usePeerPresence } from "@/lib/use-peer-presence";
@@ -288,6 +288,7 @@ function MessagesScreenInner() {
   const selectedMessages = useMemo(() => (selectedConversation ? messages.filter((m) => m.conversationId === selectedConversation.id) : []), [messages, selectedConversation]);
   const older = useOlderMessages(selectedConversation?.id, selectedMessages);
   const reactions = useMessageReactions(selectedConversation?.id, currentUser.id);
+  const jumper = useJumpToMessage(deskScrollRef as never);
   const startEdit = (m: Message) => { setReplyTo(null); setEditing(m); setDraft(m.body); };
   const startReply = (m: Message) => { setEditing(null); setReplyTo(m); };
   const myReactionOf = (id: string) => reactions.byMessage.get(id)?.find((r) => r.userId === currentUser.id)?.emoji;
@@ -534,7 +535,7 @@ function MessagesScreenInner() {
                     const grouped = Boolean(prevM) && prevM.senderId === m.senderId && !showDay;
                     const lastOfGroup = !nextM || nextM.senderId !== m.senderId || msgDay(nextM.createdAt) !== msgDay(m.createdAt);
                     return (
-                      <View key={m.id} style={{ marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
+                      <View key={m.id} nativeID={`msg-${m.id}`} style={{ backgroundColor: jumper.highlightId === m.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
                         {showDay ? (
                           <View style={{ alignItems: "center", marginBottom: 8 }}>
                             <View style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 3 }}><Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{dayHeader(msgDay(m.createdAt), language)}</Text></View>
@@ -553,7 +554,7 @@ function MessagesScreenInner() {
                           <View style={{ alignItems: mine ? "flex-end" : "flex-start", flexShrink: 1, maxWidth: "78%", minWidth: 0 }}>
                           <Pressable testID="chat-bubble" onLongPress={() => setActionMsg(m)} delayLongPress={320} style={{ backgroundColor: m.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "100%", overflow: "hidden", paddingHorizontal: m.attachmentType === "image" ? 4 : 13, paddingVertical: m.attachmentType === "image" ? 4 : 9 }}>
                             {m.deletedAt ? <UnsentBody mine={mine} /> : null}
-                            {m.replyToId && !m.deletedAt ? (() => { const r = activeMessages.find((x) => x.id === m.replyToId); return <ReplyQuote replied={r} mine={mine} authorName={r?.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} />; })() : null}
+                            {m.replyToId && !m.deletedAt ? (() => { const r = activeMessages.find((x) => x.id === m.replyToId); return <ReplyQuote replied={r} mine={mine} authorName={r?.senderId === currentUser.id ? translateCopy("Sen", language) : activeOther?.name ?? t("user")} onPress={() => jumper.jump(m.replyToId)} />; })() : null}
                             {m.attachmentType === "image" && m.attachmentUrl ? (
                               <Pressable accessibilityRole="imagebutton" accessibilityLabel={translateCopy("Görseli büyüt", language)} onPress={() => m.attachmentUrl && setLightboxUri(m.attachmentUrl)}><SafeRemoteImage uri={m.attachmentUrl} accessibilityLabel={translateCopy("Sohbet görseli", language)} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 10, height: 190, maxWidth: "100%", width: 240 }} /></Pressable>
                             ) : null}
