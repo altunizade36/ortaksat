@@ -72,7 +72,7 @@ test("TÜM KATEGORİLER: ilan verme formu şişme/taşma taraması (mobil)", asy
   for (const cat of CATS) {
     await page.goto("/create", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2500);
-    const search = page.getByPlaceholder(/ne satıyorsun/i).first();
+    const search = page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first();
     const ok = await search.fill(cat).then(() => true).catch(() => false);
     if (!ok) { console.log(`?? ${cat}: arama kutusu yok`); continue; }
     await page.waitForTimeout(1300);

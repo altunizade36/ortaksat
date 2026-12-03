@@ -25,7 +25,7 @@ test("Son kullandığın kategoriler: seçim sonrası çip olarak çıkıyor ve 
   const before = await page.locator("body").innerText();
   console.log(`İlk açılışta "Son kullandığın" var mı? ${/Son kullandığın/.test(before) ? "EVET (beklenmez)" : "hayır (doğru)"}`);
 
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1500);
   await page.locator("text=/›/").first().tap();
   await page.waitForTimeout(2800);

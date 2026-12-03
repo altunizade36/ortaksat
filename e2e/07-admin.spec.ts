@@ -22,7 +22,7 @@ test("ADMIN: canlı kullanıcı aktivitesi (heartbeat + grafik)", async ({ page 
   const body = await page.locator("body").innerText();
   expect(body).toContain("Canlı Panel");
   expect(body).toContain("Şu an aktif");
-  expect(body).toContain("Bu hafta yeni");
+  expect(body).toContain("Yeni ilan (7 gün)");
 
   const live = await runSql<Array<{ n: number }>>(`select count(*) as n from profiles where last_seen_at > now() - interval '5 minutes';`);
   expect(Number(live[0].n), "presence heartbeat çalışmalı").toBeGreaterThan(0);

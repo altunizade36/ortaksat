@@ -33,7 +33,8 @@ test("Toplu ilan: CSV şablon indirme butonu görünür", async ({ page }) => {
   expect(body, "toplu ilan başlığı görünmeli").toMatch(/toplu ilan/i);
 });
 
-test("Mağaza: 'Numarayı Göster' butonu görünür", async ({ page }) => {
+// Platformda telefon/iletişim hattı yok (yalnız uygulama içi mesaj) → düğme bilerek kaldırıldı.
+test.skip("Mağaza: 'Numarayı Göster' butonu görünür", async ({ page }) => {
   // Başka bir satıcının mağazasına git (kendi mağazanda numara-göster çıkmaz).
   const sellerId = await createConfirmedUser(uniqueEmail("stseller"), PW, "E2E Store Satici");
   await seedListing(sellerId, `E2E Mağaza Ürünü`);

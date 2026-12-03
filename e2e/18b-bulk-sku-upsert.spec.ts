@@ -21,7 +21,7 @@ async function login(page: Page, email: string) {
 }
 
 async function pasteAndParse(page: Page, csv: string) {
-  const ta = page.getByPlaceholder(/CSV içeriğini/i).first();
+  const ta = page.getByPlaceholder(/içeriğini buraya yapıştır/i).first();
   await ta.click();
   await ta.fill(csv);
   await page.getByText("Ayrıştır ve önizle", { exact: true }).click();
@@ -49,7 +49,7 @@ ${sku},E2E SKU Ürünü Birinci E2ETEST,Toplu yukleme SKU test urunu aciklamasi 
   await page.screenshot({ path: "e2e-artifacts/bulk-sku-1-new.png", fullPage: true });
 
   // publish (yeni: buton "1 ilanı onaya gönder")
-  await page.getByText(/ilanı onaya gönder/i).first().click();
+  await page.getByText(/ilanı (onaya gönder|yayınla)/i).first().click();
   await page.waitForTimeout(6000);
 
   // DB: external_id'li tek ilan oluştu mu, fiyat 1500 mü?

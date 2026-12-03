@@ -42,7 +42,7 @@ test("GERÇEK MOBİL (Pixel 5, dokunmatik): ilan ver seçim listeleri görünür
 
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3200);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1600);
   await page.locator("text=/›/").first().tap();
   await page.waitForTimeout(3000);

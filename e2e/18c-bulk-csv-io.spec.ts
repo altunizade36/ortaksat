@@ -33,7 +33,7 @@ test("Türkçe Excel ; ayraçlı CSV otomatik algılanır ve doğru ayrışır",
   // ; ayraçlı (TR Excel çıktısı gibi) — virgül ondalık değil ayraç sanılırsa bozulurdu.
   const csvSemi = `harici_kod;baslik;aciklama;fiyat;kategori;il;ilce;komisyon;stok;gorsel_url
 ${sku};E2E Noktali Virgul Urunu ${E2E_LISTING_TAG};Aciklama metni yeterince uzun olsun diye burada duruyor;1250;Elektronik;İstanbul;Kadıköy;12;4;`;
-  const ta = page.getByPlaceholder(/CSV içeriğini/i).first();
+  const ta = page.getByPlaceholder(/içeriğini buraya yapıştır/i).first();
   await ta.click();
   await ta.fill(csvSemi);
   await page.getByText("Ayrıştır ve önizle", { exact: true }).click();
@@ -44,7 +44,7 @@ ${sku};E2E Noktali Virgul Urunu ${E2E_LISTING_TAG};Aciklama metni yeterince uzun
   expect(body, "il İstanbul olarak eşleşmeli (; ayraç doğru bölündü)").toContain("İstanbul");
   await page.screenshot({ path: "e2e-artifacts/bulk-semicolon.png", fullPage: true });
 
-  await page.getByText(/ilanı onaya gönder/i).first().click();
+  await page.getByText(/ilanı (onaya gönder|yayınla)/i).first().click();
   await page.waitForTimeout(6000);
 
   const rows = await runSql<Array<{ n: number; price: number }>>(

@@ -18,7 +18,7 @@ async function login(page: Page, email: string) {
 async function searchToForm(page: Page, term: string): Promise<boolean> {
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2600);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill(term);
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill(term);
   await page.waitForTimeout(1400);
   for (let i = 0; i < 5; i++) {
     const sug = page.locator("text=/›/").nth(i);
@@ -29,7 +29,7 @@ async function searchToForm(page: Page, term: string): Promise<boolean> {
     // forma girmediyse tekrar ara
     await page.goto("/create", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2200);
-    await page.getByPlaceholder(/ne satıyorsun/i).first().fill(term);
+    await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill(term);
     await page.waitForTimeout(1300);
   }
   return page.evaluate(() => /İlan başlığı/i.test(document.body.innerText));

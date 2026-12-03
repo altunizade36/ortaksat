@@ -31,7 +31,7 @@ test("Toplu ilan: gorsel_url'de | ile çoklu görsel → kapak + galeri (adAsset
   // 3 görsel: ilki kapak (listing_images sort_order 0), diğer 2'si adAssets.
   const csv = `harici_kod,baslik,aciklama,fiyat,kategori,il,ilce,komisyon,stok,gorsel_url
 ${sku},E2E Cok Gorsel Urunu ${E2E_LISTING_TAG},Urun aciklamasi galeri testi icin yeterince uzun metin,1900,Elektronik,İstanbul,Kadıköy,15,2,https://cdn.example.com/a.jpg|https://cdn.example.com/b.jpg|https://cdn.example.com/c.jpg`;
-  const ta = page.getByPlaceholder(/CSV içeriğini/i).first();
+  const ta = page.getByPlaceholder(/içeriğini buraya yapıştır/i).first();
   await ta.click();
   await ta.fill(csv);
   await page.getByText("Ayrıştır ve önizle", { exact: true }).click();
@@ -41,7 +41,7 @@ ${sku},E2E Cok Gorsel Urunu ${E2E_LISTING_TAG},Urun aciklamasi galeri testi icin
   expect(body, "önizlemede galeri sayısı görünmeli").toContain("3 görsel");
   await page.screenshot({ path: "e2e-artifacts/bulk-multi-image.png", fullPage: true });
 
-  await page.getByText(/ilanı onaya gönder/i).first().click();
+  await page.getByText(/ilanı (onaya gönder|yayınla)/i).first().click();
   await page.waitForTimeout(6000);
 
   // DB: ad_assets 2 ek görsel içermeli; kapak listing_images sort_order 0'da olmalı.

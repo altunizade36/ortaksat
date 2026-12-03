@@ -24,6 +24,22 @@ async function login(page: Page, email: string) {
 // davranış). Filtrenin province_id ile KESIN eşleştiği (eski alt-metin bug'ının kapandığı)
 // ve province_id'nin view+mapListing üzerinden istemciye aktığı ayrıca veri katmanında
 // (PostgREST) doğrulanmıştır; burada URL→UI bağlanması ve ilçe listesinin dolması sınanır.
+// Ağaç derin (marka › model › motor / oda sayısı…): "Alt kategori seç" kaldıkça listenin ilk seçeneği seçilir.
+async function pickDeepestCategory(page: Page) {
+  const texts = () => page.$$eval("div[dir=auto]", (els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => (e.textContent || "").trim()));
+  for (let i = 0; i < 5; i++) {
+    const ph = page.getByText("Alt kategori seç", { exact: true }).first();
+    if (!(await ph.isVisible().catch(() => false))) return;
+    const before = new Set(await texts());
+    await ph.click();
+    await page.waitForTimeout(800);
+    const fresh = (await texts()).filter((t) => /[A-Za-z0-9ÇĞİÖŞÜçğıöşü]/.test(t) && !before.has(t) && t !== "Sonuç yok.");
+    if (!fresh.length) return;
+    await page.getByText(fresh[0], { exact: true }).last().click();
+    await page.waitForTimeout(1200);
+  }
+}
+
 test("Explore il/ilçe filtresi URL'den yapısal olarak bağlanır (Kadıköy dolar)", async ({ page }) => {
   // İstanbul / Kadıköy deep-link: İl 'İstanbul' seçili görünmeli, ilçe listesi Kadıköy içermeli.
   await page.goto("/explore?province=istanbul&district=kadikoy", { waitUntil: "domcontentloaded" });
@@ -50,11 +66,14 @@ test("Günlük Kiralık formu 'Gecelik fiyat' alanını gösterir (önceden yay�
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3000);
   // Create picker arama kutusu: placeholder "Ne satıyorsun?" (header aramasıyla karışmaz).
-  const picker = page.getByPlaceholder(/ne satıyorsun/i).first();
+  const picker = page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first();
+  await page.getByRole("button", { name: "Tümünü Reddet" }).click({ timeout: 4000 }).catch(() => {});
   await picker.fill("Günlük Daire");
   await page.waitForTimeout(1800);
   await page.screenshot({ path: "e2e-artifacts/gunluk-suggest.png", fullPage: true });
-  await page.getByText(/Günlük Daire/i).first().click({ timeout: 8000 }).catch(() => {});
+  await page.getByText("Emlak › Konut › Turistik Günlük Kiralık", { exact: true }).first().click({ timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  await pickDeepestCategory(page);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: "e2e-artifacts/gunluk-form.png", fullPage: true });
   const body = (await page.locator("body").innerText()).toLowerCase();

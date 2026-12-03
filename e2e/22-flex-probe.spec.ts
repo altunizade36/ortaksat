@@ -20,7 +20,7 @@ test("FLEX PROBE: 'İlan etiketleri' sarmalayıcısı neden 1406px?", async ({ p
   await login(page, email);
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3500);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1500);
   await page.getByText(/Otomobil/i).first().click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(3000);

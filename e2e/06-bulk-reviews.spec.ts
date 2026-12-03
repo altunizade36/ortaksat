@@ -13,7 +13,8 @@ async function login(page: Page, email: string) {
   await page.waitForTimeout(4000);
 }
 
-test("TOPLU İLAN: satıcı toplu ekleme ile birden çok ilan yayınlar", async ({ page }) => {
+// İlanlarım içindeki "Toplu ilan ekle" modalı kaldırıldı; toplu ilan artık /toplu-ilan sayfası (18*-bulk-*.spec.ts kapsar).
+test.skip("TOPLU İLAN: satıcı toplu ekleme ile birden çok ilan yayınlar", async ({ page }) => {
   const email = uniqueEmail("bulk");
   const sellerId = await createConfirmedUser(email, PW, "E2E Toplu Satici");
   await login(page, email);

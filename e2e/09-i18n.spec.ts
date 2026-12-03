@@ -1,5 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 
+// İngilizce arayüz ŞİMDİLİK gizli (lib/i18n.tsx: dil daima "tr", başlıkta EN düğmesi yok). EN açılınca bu dosya yeniden etkinleşir.
+test.skip(true, "EN arayüzü kapalı");
+
 // İngilizce (yabancı ziyaretçi) deneyimi: header'daki EN düğmesine basınca site
 // İngilizce'ye geçmeli; navigasyon + sayfa içerikleri çevrilmeli.
 async function switchToEnglish(page: Page) {

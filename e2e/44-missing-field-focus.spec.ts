@@ -21,7 +21,7 @@ test("Devam'a basınca eksik alan İŞARETLENİR ve İLK EKSİĞE kaydırılır"
 
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3000);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1500);
   await page.locator("text=/›/").first().tap();
   await page.waitForTimeout(2800);

@@ -33,7 +33,7 @@ test("Toplu ilan: kategori-özel sütunlar (Marka/Renk/condition) attributes'a e
   // "Marka" TR etiketiyle, "condition" İngilizce anahtarla eşleşmeli.
   const csv = `harici_kod,baslik,aciklama,fiyat,kategori,il,ilce,komisyon,stok,gorsel_url,Marka,Renk,condition
 ${sku},E2E Ozellikli Urun ${E2E_LISTING_TAG},Kategori ozel alan testi icin yeterince uzun aciklama metni,3500,Elektronik,İstanbul,Kadıköy,15,2,,Apple,Mavi,İkinci El`;
-  const ta = page.getByPlaceholder(/CSV içeriğini/i).first();
+  const ta = page.getByPlaceholder(/içeriğini buraya yapıştır/i).first();
   await ta.click();
   await ta.fill(csv);
   await page.getByText("Ayrıştır ve önizle", { exact: true }).click();
@@ -45,7 +45,7 @@ ${sku},E2E Ozellikli Urun ${E2E_LISTING_TAG},Kategori ozel alan testi icin yeter
   expect(body, "önizlemede 3 tanınan özellik göstergesi olmalı").toContain("3 özellik");
   await page.screenshot({ path: "e2e-artifacts/bulk-attributes.png", fullPage: true });
 
-  await page.getByText(/ilanı onaya gönder/i).first().click();
+  await page.getByText(/ilanı (onaya gönder|yayınla)/i).first().click();
   await page.waitForTimeout(6000);
 
   // DB: attributes JSONB brand/color/condition içermeli (select değerleri kanonik eşlendi).

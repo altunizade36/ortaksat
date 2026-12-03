@@ -37,7 +37,7 @@ test("Toplu ilan: ortak_satis sütunu → partnership_mode (açık/kapalı/onayl
 ${sOpen},E2E PM Acik ${E2E_LISTING_TAG},Ortaklik modu testi acik satir aciklamasi yeterince uzun,1500,Elektronik,İstanbul,Kadıköy,15,2,,açık
 ${sNone},E2E PM Kapali ${E2E_LISTING_TAG},Ortaklik modu testi kapali normal ilan aciklamasi uzun,900,Elektronik,İstanbul,Kadıköy,,1,,kapalı
 ${sAppr},E2E PM Onayli ${E2E_LISTING_TAG},Ortaklik modu testi onayli varsayilan aciklama metni uzun,2200,Elektronik,İstanbul,Kadıköy,20,3,,`;
-  const ta = page.getByPlaceholder(/CSV içeriğini/i).first();
+  const ta = page.getByPlaceholder(/içeriğini buraya yapıştır/i).first();
   await ta.click();
   await ta.fill(csv);
   await page.getByText("Ayrıştır ve önizle", { exact: true }).click();
@@ -50,7 +50,7 @@ ${sAppr},E2E PM Onayli ${E2E_LISTING_TAG},Ortaklik modu testi onayli varsayilan 
   expect(body, "önizlemede 'ortak satış kapalı' göstergesi").toContain("ortak satış kapalı");
   await page.screenshot({ path: "e2e-artifacts/bulk-partnership-mode.png", fullPage: true });
 
-  await page.getByText(/ilanı onaya gönder/i).first().click();
+  await page.getByText(/ilanı (onaya gönder|yayınla)/i).first().click();
   await page.waitForTimeout(7000);
 
   // DB: her SKU doğru partnership_mode ile yazılmalı.

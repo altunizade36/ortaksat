@@ -21,7 +21,7 @@ async function toInfo(page: Page, query: string, pick: RegExp) {
   await page.waitForTimeout(3500);
   await page.getByText(/^Yeni başla/).first().click({ timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(800);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill(query);
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill(query);
   await page.waitForTimeout(1600);
   await page.getByText(pick).first().click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(2500);

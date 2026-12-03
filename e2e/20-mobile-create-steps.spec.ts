@@ -60,7 +60,7 @@ test("MOBİL: ilan verme 6 adımının tamamı", async ({ page }) => {
   await page.waitForTimeout(3500);
 
   // kategori seç (arama ile)
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1500);
   await page.getByText(/Otomobil/i).first().click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(3000);

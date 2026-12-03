@@ -74,7 +74,7 @@ test("MOBİL WEB ilan verme akışı: taşma/boşluk/üst-üste binme teşhisi",
   const d1 = await diagnose(page, "1 - kategori seçici");
 
   // 2) Kategori ara + seç (Otomobil → derin form)
-  const search = page.getByPlaceholder(/ne satıyorsun/i).first();
+  const search = page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first();
   await search.fill("otomobil");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "e2e-artifacts/m2-suggest.png" });

@@ -39,7 +39,7 @@ test("İLAN VER mobil: açılan her seçim listesi GÖRÜNÜR alanda mı?", asyn
 
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2800);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1400);
   await page.locator("text=/›/").first().click();
   await page.waitForTimeout(2800);

@@ -88,7 +88,7 @@ test("iPHONE E2E: ilan verme akışının SONUNA kadar (tüm adımlar)", async (
 
   await page.goto("/create", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3200);
-  await page.getByPlaceholder(/ne satıyorsun/i).first().fill("otomobil");
+  await page.getByPlaceholder(/kategori ara|ne satıyorsun/i).first().fill("otomobil");
   await page.waitForTimeout(1600);
   await page.locator("text=/›/").first().tap();
   await page.waitForTimeout(3000);
