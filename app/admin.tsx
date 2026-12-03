@@ -29,6 +29,7 @@ import type { SaleStatus, SuggestionStatus, UserRole } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { EvidenceGallery } from "@/components/mobile/evidence";
 import { AdminSupportPanel } from "@/components/admin/support-panel";
+import { nameInitial } from "@/lib/name-initial";
 
 type Section =
   | "dashboard" | "users" | "listings" | "partnerships" | "complaints" | "categories" | "locations"
@@ -547,7 +548,7 @@ function AdminScreenInner() {
             {/* Admin kimliği */}
             <View style={{ alignItems: "center", backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 10, flexDirection: "row", gap: 9, paddingHorizontal: 10, paddingVertical: 8 }}>
               <View style={{ alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 999, height: 28, justifyContent: "center", width: 28 }}>
-                <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{(currentUser.name || "A").slice(0, 1).toLocaleUpperCase("tr-TR")}</Text>
+                <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{nameInitial(currentUser.name) || "A"}</Text>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "800" }}>{currentUser.name || "Yönetici"}</Text>

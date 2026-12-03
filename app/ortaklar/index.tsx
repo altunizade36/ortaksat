@@ -19,6 +19,7 @@ import { translateCopy, useLanguage } from "@/lib/i18n";
 import { responsiveGrid, useIsWideWeb, useMounted } from "@/lib/layout";
 import { loadMyFavoritePartnerIds, loadMyFavoritePartners, loadPartnerDirectory, togglePartnerFavorite, type PartnerDirectoryEntry } from "@/lib/supabase-data";
 import { useStore } from "@/lib/use-store";
+import { UserAvatar } from "@/components/user-avatar";
 
 // Uzmanlık kategorileri = ürün taksonomisinin üst düğümleri ("Diğer" hariç) — profil-düzenle
 // ExpertisePicker ile AYNI küme (dizin filtresi ↔ ortağın beyanı tutarlı).
@@ -243,7 +244,6 @@ function PartnerCard({ entry, width, favorited, isSelf, onFav }: { entry: Partne
   const t = (s: string) => translateCopy(s, language);
   const tier = tierFromCount(entry.confirmedSales);
   const verified = entry.verifiedIdentity || entry.verifiedPhone;
-  const initial = (entry.fullName || "?").slice(0, 1).toLocaleUpperCase("tr-TR");
   const chips = entry.expertiseCategories.slice(0, 3);
   const narrow = width < 200; // 320-390px: 2 sütun → ad için yer aç
 
@@ -252,9 +252,7 @@ function PartnerCard({ entry, width, favorited, isSelf, onFav }: { entry: Partne
       <Link href={{ pathname: "/ortak/[id]", params: { id: entry.partnerId } }} asChild>
         <Pressable style={{ gap: 10, padding: narrow ? 11 : 14 }}>
           <View style={{ alignItems: "center", flexDirection: "row", gap: narrow ? 8 : 11 }}>
-            <View style={{ alignItems: "center", backgroundColor: tier.tint, borderRadius: 999, height: narrow ? 36 : 48, justifyContent: "center", width: narrow ? 36 : 48 }}>
-              <Text style={{ color: tier.color, fontSize: narrow ? 16 : 20, fontWeight: "900" }}>{initial}</Text>
-            </View>
+            <UserAvatar uri={entry.avatarUrl} name={entry.fullName || t("Ortak")} size={narrow ? 36 : 48} accessibilityLabel={`${entry.fullName || t("Ortak")} profil fotoğrafı`} />
             <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
               <View style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
                 <Text numberOfLines={2} style={{ color: colors.ink, flexShrink: 1, fontSize: narrow ? 14 : 15, fontWeight: "900", lineHeight: narrow ? 17 : 19 }}>{entry.fullName || t("Ortak")}</Text>

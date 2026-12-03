@@ -23,6 +23,7 @@ import { saveRefAttribution } from "@/lib/referral";
 import { summarizeReviews, usePagedReviews } from "@/lib/reviews";
 import { loadMyFavoritePartnerIds, loadPartnerShopLive, togglePartnerFavorite, type PartnerShopItem, type PartnerShopProfile } from "@/lib/supabase-data";
 import { useStore } from "@/lib/use-store";
+import { UserAvatar } from "@/components/user-avatar";
 
 export default function PartnerShopScreen() {
   return useMounted() ? <Inner /> : <ScreenSkeleton />;
@@ -118,9 +119,7 @@ function Inner() {
         {/* Ortak profil başlığı */}
         <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, gap: 14, padding: 18 }}>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 14 }}>
-            <View style={{ alignItems: "center", backgroundColor: tier.tint, borderRadius: 999, height: 60, justifyContent: "center", width: 60 }}>
-              <Text style={{ color: tier.color, fontSize: 24, fontWeight: "900" }}>{name.slice(0, 1).toLocaleUpperCase("tr-TR")}</Text>
-            </View>
+            <UserAvatar uri={profile?.avatarUrl} name={name} size={60} accessibilityLabel={`${name} profil fotoğrafı`} />
             <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
               <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
                 <Text numberOfLines={1} accessibilityRole="header" {...({ role: "heading", "aria-level": 1 } as Record<string, unknown>)} style={{ color: colors.ink, flexShrink: 1, fontSize: 20, fontWeight: "900" }}>{name}</Text>

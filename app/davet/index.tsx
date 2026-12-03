@@ -10,6 +10,7 @@ import { loadMyInvites, type MyInvite } from "@/lib/live-service";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { shortDate } from "@/lib/locale";
 import { useStore } from "@/lib/use-store";
+import { UserAvatar } from "@/components/user-avatar";
 
 const SITE = "https://www.ortaksat.com";
 
@@ -112,9 +113,7 @@ export default function DavetEt() {
             <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, overflow: "hidden" }}>
               {invites.map((inv, i) => (
                 <View key={inv.id} style={{ alignItems: "center", backgroundColor: i % 2 === 1 ? colors.surfaceAlt : "transparent", flexDirection: "row", gap: 10, paddingHorizontal: 13, paddingVertical: 11 }}>
-                  <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 34, justifyContent: "center", width: 34 }}>
-                    <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{(inv.fullName || "?").slice(0, 1).toLocaleUpperCase("tr-TR")}</Text>
-                  </View>
+                  <UserAvatar name={inv.fullName} size={34} />
                   <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
                     <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800" }}>{inv.fullName}</Text>
                     <Text style={{ color: colors.subtle, fontSize: 11, fontWeight: "700" }}>{t("Katıldı")}: {shortDate(inv.joinedAt)}</Text>

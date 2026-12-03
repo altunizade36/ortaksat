@@ -1,6 +1,6 @@
 # Uygulama güncellemesi 1.0.2 — yayın paketi
 
-Durum (2026-12-03): kod hazır, web'de canlı. Kullanıcı "yayınla" deyince aşağıdaki adımlar çalıştırılır.
+Durum (2026-12-03): YAYINA GÖNDERİLİYOR. EAS derlemeleri: iOS 7fd00e2f-10de-48ed-ae26-7961ceb91c32, Android f66e00ce-ce4b-4ba0-bc1d-232c09bd78a5 (commit 828334e10).
 Mağazadaki son sürümler: iOS 1.0.1 (yayında), Android 1.0.1 / versionCode 2 (kapalı test = `alpha`; üretim kanalı boş).
 
 ## Bu sürümde (1.0.1'den beri)
@@ -11,6 +11,8 @@ Mağazadaki son sürümler: iOS 1.0.1 (yayında), Android 1.0.1 / versionCode 2 
   en alta in düğmesi.
 - Bildirimler: tek tek silme, "Okunanları temizle".
 - Favoriler: ilan başına fiyat düşüş alarmı, yayından kalkanları toplu temizleme.
+- Filtreleme yenilendi: masaüstünde kaldırılabilir filtre çipleri + Sırala menüsü + bölümlü panel,
+  telefonda rozetli sekmeler, uygulamada kart bölümler.
 - Hesap menüsü ve kategori arama turu (2026-12-01/02), Vasıta motor seviyesi, ayrıntılı ilan formları.
 
 Cihazda doğrulanan (Android emülatör, Expo Go, 2026-12-03): giriş, sohbet, alıntıya gitme, uzun bas menüsü,
@@ -54,6 +56,7 @@ komisyon kazan (biz 4.), sat kazan (biz 12.).
   `Earn commission, free listings` / affiliate,commission,referral,marketplace,classifieds,sell,earn,partner,reseller,used,secondhand
 - Okuma/yazma: `node scripts/app-store-connect.mjs aso | aso-yaz <json> | aso-dil <json>`
 - Uygulama içi puan isteği (expo-store-review, YENİ yerel modül → bu derlemeyle gelir): `lib/review-prompt.ts`;
-  ilan yayını / teklif kabulü / ortaklık onayı / satış kaydında, ≥2 olay + ≥2 gün + 90 gün arayla.
+  ÖMÜR BOYU BİR KEZ: 3 farklı kullanım günü + ilk açılıştan ≥2 gün + oturumda 30 sn, ya da (≥2 gün sonra)
+  ilan yayını / teklif kabulü / ortaklık onayı / satış kaydı sonrası. Yalnız uygulamada.
 - Rakip marka adları (sahibinden, letgo, dolap…) anahtar kelimeye YAZILMAZ (Apple 2.3.7 reddi).
 - Sonraki ölçüm: yayından 1–2 hafta sonra aso-rank.py ile aynı kelimeler; puan sayısı arttıkça genel kelimeler denenir.
