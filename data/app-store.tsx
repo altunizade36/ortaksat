@@ -126,6 +126,7 @@ import { fetchListingsByIds, fetchPublicProfiles, fetchUserNotifications, loadAc
 import { categoryTree as baseCategoryTree, setHiddenCategories as setHiddenCategoriesModule, type CategoryNode } from "@/lib/category-tree";
 import { displayText, repairTurkishText } from "@/lib/text";
 import { firstError, isValidEmail, validateSignIn, validateSignUp } from "@/lib/validation";
+import { nameInitial } from "@/lib/name-initial";
 import type {
   Conversation,
   Favorite,
@@ -508,14 +509,8 @@ function makeConfirmToken() {
   return makeUuid().replace(/-/g, "") + Math.random().toString(36).slice(2, 8);
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase("tr-TR"))
-    .join("");
-}
+/** Yalnız adın ilk harfi (bkz. lib/name-initial.ts — "OÇ" gibi iki harf YASAK). */
+const initials = (name: string) => nameInitial(name);
 
 function userFromAuth(id: string, phone?: string | null, name?: string | null, avatar?: string | null): User {
   const displayName = name || phone || "OrtakSat kullanıcısı";
@@ -897,7 +892,9 @@ export function StoreProvider({ children }: PropsWithChildren) {
               name: data.full_name,
               createdAt: data.created_at || undefined,
               phone: data.phone ?? fallback.phone,
-              avatar: data.avatar_url || fallback.avatar,
+              // Profil satırı varsa fotoğrafın TEK kaynağı odur: Google'ın otomatik harf resmi sunucuda
+              // silinir (avatar-default-check); burada oturum bilgisindeki resme geri dönülmez.
+              avatar: data.avatar_url || initials(data.full_name || fallback.name) || fallback.avatar,
               cover: typeof data.cover_url === "string" && data.cover_url ? data.cover_url : undefined,
               bio: data.bio ?? fallback.bio,
               verifiedPhone: data.verified_phone,
