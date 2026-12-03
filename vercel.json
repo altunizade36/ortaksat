@@ -515,6 +515,76 @@
       "source": "/kategori/test-ve-olcum-osiloskop",
       "destination": "/kategori/test-ve-olcum-cihazi",
       "permanent": true
+    },
+    {
+      "source": "/ilan",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/listing",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/magaza",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/store",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/kesfet-akisi",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/explore-feed",
+      "destination": "/kesfet",
+      "permanent": false
+    },
+    {
+      "source": "/sohbet",
+      "destination": "/mesajlar",
+      "permanent": false
+    },
+    {
+      "source": "/chat",
+      "destination": "/mesajlar",
+      "permanent": false
+    },
+    {
+      "source": "/ortaklik",
+      "destination": "/ortak-satis",
+      "permanent": false
+    },
+    {
+      "source": "/ortaklik-basvurusu",
+      "destination": "/ortak-satis",
+      "permanent": false
+    },
+    {
+      "source": "/ilan-duzenle",
+      "destination": "/ilanlarim",
+      "permanent": false
+    },
+    {
+      "source": "/ilan-istatistik",
+      "destination": "/ilanlarim",
+      "permanent": false
+    },
+    {
+      "source": "/listing-edit",
+      "destination": "/ilanlarim",
+      "permanent": false
+    },
+    {
+      "source": "/listing-stats",
+      "destination": "/ilanlarim",
+      "permanent": false
     }
   ],
   "rewrites": [

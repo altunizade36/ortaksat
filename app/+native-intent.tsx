@@ -9,6 +9,11 @@ import { toInternalUrl } from "@/lib/url-aliases";
  * yalnız çeviri gerçekten bir şey değiştiriyorsa yeni yol döner. Diğer her şey (Expo Go'nun "exp://…/--/…" adresleri,
  * eski İngilizce adresler, tanınmayan yollar) OLDUĞU GİBİ geçer; hata olursa bağlantı hiç değiştirilmez.
  */
+const BARE_FALLBACK: Record<string, string> = {
+  "/listing": "/explore", "/store": "/explore", "/explore-feed": "/explore", "/chat": "/messages",
+  "/partnership": "/partner", "/partnership-request": "/partner", "/listing-edit": "/seller", "/listing-stats": "/seller"
+};
+
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
   try {
     if (!path) return path;
@@ -21,6 +26,9 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     }
     if (local === null) return path;
     const internal = toInternalUrl(local);
+    // Kimliksiz kısaltılmış adres (/ilan, /magaza, /sohbet…) "Sayfa bulunamadı" yerine ilgili listeye açılır.
+    const bare = BARE_FALLBACK[internal.split(/[?#]/)[0].replace(/\/+$/, "")];
+    if (bare) return bare;
     return internal === local ? path : internal;
   } catch {
     return path;

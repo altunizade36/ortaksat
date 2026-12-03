@@ -23,7 +23,7 @@ export default function NotFoundScreen() {
           <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 64, justifyContent: "center", width: 64 }}>
             <MaterialCommunityIcons name="compass-off-outline" size={32} color={colors.primaryDark} />
           </View>
-          <Text accessibilityRole="header" {...({ role: "heading", "aria-level": 1 } as Record<string, unknown>)} style={{ color: colors.ink, fontSize: 22, fontWeight: "900", textAlign: "center" }}>{translateCopy("404 — Sayfa bulunamadı", language)}</Text>
+          <Text accessibilityRole="header" {...({ role: "heading", "aria-level": 1 } as Record<string, unknown>)} style={{ color: colors.ink, fontSize: 22, fontWeight: "900", textAlign: "center" }}>{translateCopy("Sayfa bulunamadı", language)}</Text>
           <Text style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600", lineHeight: 20, textAlign: "center" }}>
             {translateCopy("Aradığın sayfa taşınmış veya hiç var olmamış olabilir. Aşağıdan keşfetmeye devam edebilirsin.", language)}
           </Text>
