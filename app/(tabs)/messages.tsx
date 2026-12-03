@@ -535,14 +535,14 @@ function MessagesScreenInner() {
                     const grouped = Boolean(prevM) && prevM.senderId === m.senderId && !showDay;
                     const lastOfGroup = !nextM || nextM.senderId !== m.senderId || msgDay(nextM.createdAt) !== msgDay(m.createdAt);
                     return (
-                      <View key={m.id} nativeID={`msg-${m.id}`} style={{ backgroundColor: jumper.highlightId === m.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
+                      <View key={m.id} style={{ marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
                         {showDay ? (
                           <View style={{ alignItems: "center", marginBottom: 8 }}>
                             <View style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 3 }}><Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{dayHeader(msgDay(m.createdAt), language)}</Text></View>
                           </View>
                         ) : null}
                         {m.id === unreadMarkerId ? <UnreadDivider /> : null}
-                        <View testID="chat-row" onPointerEnter={() => setHoverMsgId(m.id)} onPointerLeave={() => setHoverMsgId((cur) => (cur === m.id ? null : cur))} style={{ alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: mine ? "flex-end" : "flex-start" }}>
+                        <View testID="chat-row" nativeID={`msg-${m.id}`} onPointerEnter={() => setHoverMsgId(m.id)} onPointerLeave={() => setHoverMsgId((cur) => (cur === m.id ? null : cur))} style={{ backgroundColor: jumper.highlightId === m.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12, alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: mine ? "flex-end" : "flex-start" }}>
                           {!mine ? (
                             lastOfGroup ? (
                               <UserAvatar uri={activeOther?.avatar} size={25} />

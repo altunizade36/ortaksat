@@ -564,7 +564,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
         const grouped = Boolean(prevMsg) && prevMsg.senderId === message.senderId && !showDay;
         const lastOfGroup = !nextMsg || nextMsg.senderId !== message.senderId || chatMsgDay(nextMsg.createdAt) !== chatMsgDay(message.createdAt);
         return (
-          <View key={message.id} nativeID={`msg-${message.id}`} style={{ backgroundColor: highlightId === message.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12, gap: 6, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
+          <View key={message.id} style={{ gap: 6, marginTop: i === 0 ? 0 : showDay ? 6 : grouped ? 2 : 10 }}>
             {showDay ? (
               <View style={{ alignItems: "center", marginVertical: 3 }}>
                 <View style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 3 }}>
@@ -573,7 +573,7 @@ const MessageBubbles = memo(function MessageBubbles({ messages, currentUserId, o
               </View>
             ) : null}
             {message.id === unreadMarkerId ? <UnreadDivider /> : null}
-            <View style={{ alignItems: mine ? "flex-end" : "flex-start" }}>
+            <View nativeID={`msg-${message.id}`} style={{ alignItems: mine ? "flex-end" : "flex-start", backgroundColor: highlightId === message.id ? JUMP_HIGHLIGHT_BG : "transparent", borderRadius: 12 }}>
               {/* Uzun bas → Yanıtla / Kopyala / Geri al sayfası. */}
               <Pressable testID="chat-bubble" delayLongPress={320} onLongPress={() => onLongPress(message)} accessibilityHint={translateCopy("Seçenekler için basılı tut", language)} style={{ backgroundColor: message.deletedAt ? (mine ? colors.primaryDark : colors.surfaceAlt) : mine ? colors.primary : colors.surface, borderColor: mine ? colors.primary : colors.line, ...bubbleRadius(mine, grouped, lastOfGroup), borderWidth: 1, maxWidth: "82%", overflow: "hidden", paddingHorizontal: message.attachmentType === "image" ? 4 : 13, paddingVertical: message.attachmentType === "image" ? 4 : 8 }}>
                 {message.deletedAt ? <UnsentBody mine={mine} /> : null}
