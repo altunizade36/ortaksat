@@ -452,10 +452,10 @@ function ExploreScreenLegacy() {
   if (provinceId != null) activeChips.push({ key: "prov", label: getProvince(provinceId)?.name ?? "İl", onRemove: () => router.setParams({ province: undefined, district: undefined }) });
   if (districtId != null) activeChips.push({ key: "dist", label: getDistrict(districtId)?.name ?? "İlçe", onRemove: () => router.setParams({ district: undefined }) });
   if (city) activeChips.push({ key: "city", label: city, onRemove: () => setCity("") });
-  if (priceRange) { const [mn, mx] = priceRange.split("-"); activeChips.push({ key: "price", label: `₺${mn || "0"} – ${mx || "∞"}`, onRemove: () => setPriceRange("") }); }
-  if (minCommission > 0) activeChips.push({ key: "comm", label: `Komisyon ₺${minCommission}+`, onRemove: () => setMinCommission(0) });
-  if (minRate > 0) activeChips.push({ key: "rate", label: `%${minRate}+`, onRemove: () => setMinRate(0) });
-  if (minRating > 0) activeChips.push({ key: "rating", label: `★ ${minRating}+`, onRemove: () => setMinRating(0) });
+  if (priceRange) activeChips.push({ key: "price", label: formatPriceLabel(priceRange) ?? "Fiyat", onRemove: () => setPriceRange("") });
+  if (minCommission > 0) activeChips.push({ key: "comm", label: `Ortak kazancı ${moneyIn(minCommission, "TRY")}+`, onRemove: () => setMinCommission(0) });
+  if (minRate > 0) activeChips.push({ key: "rate", label: `Komisyon %${minRate}+`, onRemove: () => setMinRate(0) });
+  if (minRating > 0) activeChips.push({ key: "rating", label: `Satıcı ★ ${minRating}+`, onRemove: () => setMinRating(0) });
   if (onlyFeatured) activeChips.push({ key: "feat", label: "Öne çıkan", onRemove: () => setOnlyFeatured(false) });
   if (stockFilter) activeChips.push({ key: "stock", label: stockFilter === "in" ? "Stokta var" : "Az stok", onRemove: () => setStockFilter("") });
   if (onlyVerified) activeChips.push({ key: "ver", label: "Onaylı satıcı", onRemove: () => setOnlyVerified(false) });
@@ -473,6 +473,9 @@ function ExploreScreenLegacy() {
       activeChips.push({ key: `num-${key}`, label: `${translateCopy(nf?.label ?? key, language)}: ${r.min || "0"}–${r.max || "∞"}`, onRemove: () => setNumRange((s) => { const c = { ...s }; delete c[key]; return c; }) });
     }
   }
+
+  // Masaüstü çubuğu: sıralama kendi menüsünde durduğu için çiplerde tekrar edilmez.
+  const filterChips = activeChips.filter((c) => c.key !== "sort");
 
   // q girildiyse temel set sunucu sonuclari (tum katalog); degilse yuklu katalog.
   // serverResults (metin arama) varsa onu kullan; yoksa bellek + kategori-server ilanları (dedupe).
@@ -976,30 +979,34 @@ function ExploreScreenLegacy() {
         {/* Konum filtresi artık SOL FİLTRE PANELİNDE (eskiden burada tek başına bir kart
             olarak duruyor, sağında ~740px boş alan bırakıyordu). */}
 
-        {/* Toolbar: sıralama artık DÖNGÜ BUTONU değil, görünür ÇİP satırı (istediğin
-            sıralamaya 5 kez tıklamadan tek dokunuşla geçilir — ana sayfa paritesi). */}
-        <View style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12, paddingVertical: 10, position: "relative", zIndex: 50 }}>
-          <Pressable
-            onPress={() => { setPriceRange(""); setMinCommission(0); setMinRate(0); setMinRating(0); setOnlyFeatured(false); router.setParams({ province: undefined, district: undefined }); setStockFilter(""); setStatusOpen(false); setOnlyVerified(false); setFilter("all"); setCity(""); setSortMode("recommended"); clearCatFilter(); }}
-            style={{ alignItems: "center", backgroundColor: hasPanelFilter ? colors.primarySoft : colors.surfaceAlt, borderColor: hasPanelFilter ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}
-          >
-            <MaterialCommunityIcons name="filter-variant" size={15} color={colors.primaryDark} />
-            <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "700" }}>{hasPanelFilter ? translateCopy("Filtreleri temizle", language) : translateCopy("Tüm Filtreler", language)}</Text>
-            {activeFilterCount > 0 ? (
-              <View style={{ backgroundColor: colors.primary, borderRadius: 999, minWidth: 17, paddingHorizontal: 5 }}>
-                <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "900", textAlign: "center" }}>{activeFilterCount}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-          <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800", marginLeft: 4 }}>{translateCopy("Sırala:", language)}</Text>
-          {SORT_ORDER.map((key) => {
-            const on = sortMode === key;
-            return (
-              <Pressable key={key} accessibilityRole="button" onPress={() => setSortMode(key)} style={({ pressed }) => ({ backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, opacity: pressed ? 0.8 : 1, paddingHorizontal: 12, paddingVertical: 7 })}>
-                <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{translateCopy(SORT_LABELS[key], language)}</Text>
-              </Pressable>
-            );
-          })}
+        {/* Toolbar: SOLDA seçili filtreler (tek tek kaldırılır), SAĞDA "Sırala" açılır menüsü.
+            Eskiden 9 sıralama hapı yan yana diziliyordu (kalabalık); seçim artık tek menüde. */}
+        <View testID="explore-toolbar" style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 10, minHeight: 58, paddingHorizontal: 12, paddingVertical: 9, position: "relative", zIndex: 50 }}>
+          <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 10, height: 34, justifyContent: "center", width: 34 }}>
+            <MaterialCommunityIcons name="tune-variant" size={17} color={colors.primaryDark} />
+          </View>
+          <View style={{ alignItems: "center", flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
+            {filterChips.length === 0 ? (
+              <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>{translateCopy("Filtre seçilmedi — sağdaki panelden daraltabilirsin.", language)}</Text>
+            ) : (
+              <>
+                {filterChips.map((c) => (
+                  <Pressable key={c.key} testID={`active-chip-${c.key}`} onPress={c.onRemove} accessibilityRole="button" accessibilityLabel={`${translateCopy(c.label, language)} — ${translateCopy("kaldır", language)}`} style={({ hovered, pressed }: any) => ({ alignItems: "center", backgroundColor: hovered || pressed ? colors.primarySoft : colors.surface, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, paddingLeft: 11, paddingRight: 7, paddingVertical: 5 })}>
+                    <Text numberOfLines={1} style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800", maxWidth: 200 }}>{translateCopy(c.label, language)}</Text>
+                    <MaterialCommunityIcons name="close" size={14} color={colors.primaryDark} />
+                  </Pressable>
+                ))}
+                <Pressable testID="clear-all-filters" onPress={clearAllFilters} accessibilityRole="button" hitSlop={6} style={{ paddingHorizontal: 6, paddingVertical: 5 }}>
+                  <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Tümünü temizle", language)}</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+            <MaterialCommunityIcons name="sort" size={16} color={colors.muted} />
+            <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Sırala", language)}</Text>
+            <FilterDropdown label="Önerilen" value={sortMode} options={SORT_ORDER.map((k) => ({ label: SORT_LABELS[k], value: k }))} onSelect={(v) => setSortMode(v as SortMode)} />
+          </View>
         </View>
 
         {/* Main + sidebar */}
@@ -1130,114 +1137,66 @@ function ExploreScreenLegacy() {
               genişliğini yiyordu; gerçek filtreler ise sayfanın tepesine dağılmıştı.
               Artık ana sayfayla aynı mantık: filtreler burada, grid nefes alıyor. */}
           <View style={{ gap: 14, width: sidebarWidth }}>
-            <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, gap: 13, padding: 14, position: "relative", zIndex: 60 }}>
-              <View style={{ alignItems: "center", flexDirection: "row", gap: 7 }}>
-                <MaterialCommunityIcons name="tune-variant" size={16} color={colors.primaryDark} />
-                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy("Filtrele", language)}</Text>
+            <View testID="explore-filter-panel" style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, overflow: "visible", position: "relative", zIndex: 60 }}>
+              <View style={{ alignItems: "center", borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 13 }}>
+                <MaterialCommunityIcons name="tune-variant" size={17} color={colors.primaryDark} />
+                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{translateCopy("Filtrele", language)}</Text>
                 {activeFilterCount > 0 ? (
-                  <View style={{ backgroundColor: colors.primary, borderRadius: 999, minWidth: 17, paddingHorizontal: 5 }}>
-                    <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "900", textAlign: "center" }}>{activeFilterCount}</Text>
+                  <View style={{ backgroundColor: colors.primary, borderRadius: 999, minWidth: 19, paddingHorizontal: 6, paddingVertical: 1 }}>
+                    <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "900", textAlign: "center" }}>{activeFilterCount}</Text>
                   </View>
                 ) : null}
                 <View style={{ flex: 1 }} />
                 {hasPanelFilter ? (
                   <Pressable accessibilityRole="button" onPress={() => { setPriceRange(""); setMinCommission(0); setMinRate(0); setMinRating(0); setOnlyFeatured(false); router.setParams({ province: undefined, district: undefined }); setStockFilter(""); setStatusOpen(false); setOnlyVerified(false); setCity(""); clearCatFilter(); }} hitSlop={6}>
-                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "900" }}>{translateCopy("Temizle", language)}</Text>
+                    <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Temizle", language)}</Text>
                   </Pressable>
                 ) : null}
               </View>
 
-              {/* Konum */}
-              <View style={{ gap: 6, position: "relative", zIndex: 50 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Konum (İl / İlçe)", language)}</Text>
+              <SideSection icon="map-marker-outline" title="Konum" active={provinceId != null} onClear={() => router.setParams({ province: undefined, district: undefined })} zIndex={50}>
                 <LocationSelector
                   mode="filter"
                   showNeighborhood={false}
                   value={{ provinceId, districtId }}
                   onChange={(v) => router.setParams({ province: v.provinceId != null ? getProvince(v.provinceId)?.slug : undefined, district: v.districtId != null ? getDistrict(v.districtId)?.slug : undefined })}
                 />
-              </View>
+              </SideSection>
 
-              {/* Fiyat aralığı */}
-              <View style={{ gap: 6, position: "relative", zIndex: 40 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Fiyat aralığı", language)}</Text>
-                <PriceRangeFilter value={priceRange} onChange={setPriceRange} />
-              </View>
+              <SideSection icon="cash" title="Fiyat" active={Boolean(priceRange)} onClear={() => setPriceRange("")} zIndex={40}>
+                <InlinePriceRange value={priceRange} onChange={setPriceRange} />
+              </SideSection>
 
-              {/* Komisyon ORANI (%) — ortakların en çok baktığı; eskiden HİÇ yoktu
-                  (toolbar'daki "Komisyon Oranı" aslında ₺ TUTAR sunuyordu — etiket hatası). */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("En Az Komisyon Oranı (%)", language)}</Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {[10, 15, 20, 25].map((r) => {
-                    const on = minRate === r;
-                    return (
-                      <Pressable key={r} accessibilityRole="button" onPress={() => setMinRate(on ? 0 : r)} style={{ backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 5 }}>
-                        <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 11, fontWeight: "800" }}>%{r}+</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              {/* Komisyon ORANI (%) — ortakların en çok baktığı. */}
+              <SideSection icon="percent-outline" title="En az komisyon oranı" active={minRate > 0} onClear={() => setMinRate(0)}>
+                <OptionGrid options={[10, 15, 20, 25].map((r) => ({ value: r, label: `%${r}+` }))} value={minRate} onSelect={(v) => setMinRate(minRate === v ? 0 : Number(v))} />
+              </SideSection>
 
-              {/* Ortak kazancı (₺) */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("En Az Ortak Kazancı (₺)", language)}</Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {[250, 500, 1000, 2500].map((v) => {
-                    const on = minCommission === v;
-                    return (
-                      <Pressable key={v} accessibilityRole="button" onPress={() => setMinCommission(on ? 0 : v)} style={{ backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5 }}>
-                        <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 11, fontWeight: "800" }}>{moneyIn(v, "TRY")}+</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <SideSection icon="handshake-outline" title="En az ortak kazancı" active={minCommission > 0} onClear={() => setMinCommission(0)}>
+                <OptionGrid options={[250, 500, 1000, 2500].map((v) => ({ value: v, label: `${moneyIn(v, "TRY")}+` }))} value={minCommission} onSelect={(v) => setMinCommission(minCommission === v ? 0 : Number(v))} />
+              </SideSection>
 
-              {/* Satıcı puanı */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Satıcı Puanı", language)}</Text>
-                <View style={{ flexDirection: "row", gap: 6 }}>
-                  {[4, 4.5].map((r) => {
-                    const on = minRating === r;
-                    return (
-                      <Pressable key={r} accessibilityRole="button" onPress={() => setMinRating(on ? 0 : r)} style={{ alignItems: "center", backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 3, paddingHorizontal: 10, paddingVertical: 5 }}>
-                        <MaterialCommunityIcons name="star" size={12} color={on ? "#FFFFFF" : colors.gold} />
-                        <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 11, fontWeight: "800" }}>{r}+</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <SideSection icon="star-outline" title="Satıcı puanı" active={minRating > 0} onClear={() => setMinRating(0)}>
+                <OptionGrid options={[{ value: 0, label: "Tümü" }, { value: 4, label: "★ 4+" }, { value: 4.5, label: "★ 4,5+" }]} value={minRating} onSelect={(v) => setMinRating(Number(v))} />
+              </SideSection>
 
-              {/* Stok */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Stok", language)}</Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {([["", "Tümü"], ["in", "Stokta var"], ["low", "Az stok"]] as Array<[string, string]>).map(([v, lbl]) => {
-                    const on = stockFilter === v;
-                    return (
-                      <Pressable key={v || "all"} accessibilityRole="button" onPress={() => setStockFilter(v)} style={{ backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5 }}>
-                        <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 11, fontWeight: "800" }}>{translateCopy(lbl, language)}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <SideSection icon="package-variant-closed" title="Stok" active={Boolean(stockFilter)} onClear={() => setStockFilter("")}>
+                <OptionGrid options={[{ value: "", label: "Tümü" }, { value: "in", label: "Stokta" }, { value: "low", label: "Az stok" }]} value={stockFilter} onSelect={(v) => setStockFilter(String(v) as typeof stockFilter)} />
+              </SideSection>
 
               {/* Anahtarlar */}
-              <View style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 10, paddingTop: 11 }}>
+              <View style={{ gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
                 {([
-                  ["Sadece ortak satışa açık", statusOpen, () => setStatusOpen((v) => !v)],
-                  ["Onaylı satıcı", onlyVerified, () => setOnlyVerified((v) => !v)],
-                  ["Öne çıkan ilanlar", onlyFeatured, () => setOnlyFeatured((v) => !v)]
-                ] as Array<[string, boolean, () => void]>).map(([lbl, on, toggle]) => (
+                  ["Sadece ortak satışa açık", "flash-outline", statusOpen, () => setStatusOpen((v) => !v)],
+                  ["Onaylı satıcı", "check-decagram-outline", onlyVerified, () => setOnlyVerified((v) => !v)],
+                  ["Öne çıkan ilanlar", "star-four-points-outline", onlyFeatured, () => setOnlyFeatured((v) => !v)]
+                ] as Array<[string, string, boolean, () => void]>).map(([lbl, icon, on, toggle]) => (
                   <Pressable key={lbl} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={translateCopy(lbl, language)} onPress={toggle} style={{ alignItems: "center", flexDirection: "row", gap: 9 }}>
-                    <View style={{ alignItems: on ? "flex-end" : "flex-start", backgroundColor: on ? colors.primary : colors.line, borderRadius: 999, height: 20, justifyContent: "center", paddingHorizontal: 2, width: 34 }}>
-                      <View style={{ backgroundColor: "#FFFFFF", borderRadius: 999, height: 16, width: 16 }} />
+                    <MaterialCommunityIcons name={icon as any} size={16} color={on ? colors.primaryDark : colors.muted} />
+                    <Text style={{ color: colors.ink, flex: 1, fontSize: 13, fontWeight: on ? "800" : "600" }}>{translateCopy(lbl, language)}</Text>
+                    <View style={{ alignItems: on ? "flex-end" : "flex-start", backgroundColor: on ? colors.primary : colors.line, borderRadius: 999, height: 22, justifyContent: "center", paddingHorizontal: 2, width: 38 }}>
+                      <View style={{ backgroundColor: "#FFFFFF", borderRadius: 999, height: 18, shadowColor: "#0A1119", shadowOpacity: 0.18, shadowRadius: 2, width: 18 }} />
                     </View>
-                    <Text style={{ color: colors.ink, flex: 1, fontSize: 12, fontWeight: "700" }}>{translateCopy(lbl, language)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -1953,6 +1912,87 @@ function FilterDropdown({ label, value, options, onSelect, searchable }: { label
           )}
         </ScrollView>
       </AnchoredDropdown>
+    </View>
+  );
+}
+
+/** Masaüstü filtre paneli bölümü: ikonlu başlık + (seçiliyse) mavi nokta ve "Kaldır"; bölümler ince çizgiyle ayrılır. */
+function SideSection({ icon, title, active, onClear, zIndex, children }: { icon: string; title: string; active?: boolean; onClear?: () => void; zIndex?: number; children: React.ReactNode }) {
+  const { language } = useLanguage();
+  return (
+    <View style={{ borderBottomColor: colors.line, borderBottomWidth: 1, gap: 9, paddingHorizontal: 16, paddingVertical: 14, position: "relative", zIndex: zIndex ?? 1 }}>
+      <View style={{ alignItems: "center", flexDirection: "row", gap: 7 }}>
+        <MaterialCommunityIcons name={icon as any} size={15} color={active ? colors.primary : colors.muted} />
+        <Text style={{ color: colors.ink, flex: 1, fontSize: 13, fontWeight: "800" }}>{translateCopy(title, language)}</Text>
+        {active && onClear ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${translateCopy(title, language)} — ${translateCopy("kaldır", language)}`} onPress={onClear} hitSlop={6}>
+            <Text style={{ color: colors.primary, fontSize: 11.5, fontWeight: "800" }}>{translateCopy("Kaldır", language)}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** Eşit genişlikli seçenek ızgarası (kaydırmasız, satır başına en çok 4 / 3). */
+function OptionGrid({ options, value, onSelect }: { options: Array<{ value: string | number; label: string }>; value: string | number; onSelect: (v: string | number) => void }) {
+  const { language } = useLanguage();
+  const perRow = options.length === 3 ? 3 : 2;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable key={String(o.value)} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onSelect(o.value)} style={({ hovered }: any) => ({ alignItems: "center", backgroundColor: on ? colors.primary : hovered ? colors.primarySoft : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 10, borderWidth: 1, flexBasis: perRow === 3 ? "30%" : "46%", flexGrow: 1, justifyContent: "center", minHeight: 36, paddingHorizontal: 6 })}>
+            <Text numberOfLines={1} style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: on ? "900" : "700" }}>{translateCopy(o.label, language)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Panelde açık duran fiyat aralığı: En az / En çok alanları + Uygula; altında hazır aralıklar. */
+function InlinePriceRange({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { language } = useLanguage();
+  const [minVal, setMinVal] = useState("");
+  const [maxVal, setMaxVal] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const [mn, mx] = value ? value.split("-") : ["", ""];
+    setError(null);
+    setMinVal(mn ? listingNumberInput(Number(mn)) : "");
+    setMaxVal(mx ? listingNumberInput(Number(mx)) : "");
+  }, [value]);
+  const apply = () => {
+    const e = filterRangeError(minVal, maxVal);
+    setError(e);
+    if (e) return;
+    onChange(serializePriceRange(minVal, maxVal));
+  };
+  const inputStyle = { backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, color: colors.ink, flex: 1, fontSize: 13.5, fontWeight: "600" as const, height: 38, minWidth: 0, paddingHorizontal: 10 };
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
+        <TextInput testID="price-min" value={minVal} accessibilityLabel="Minimum fiyat" onChangeText={(t) => { setMinVal(t); setError(null); }} onSubmitEditing={apply} keyboardType="number-pad" placeholder={translateCopy("En az ₺", language)} placeholderTextColor={colors.subtle} style={inputStyle} />
+        <Text style={{ color: colors.subtle, fontWeight: "800" }}>–</Text>
+        <TextInput testID="price-max" value={maxVal} accessibilityLabel="Maksimum fiyat" onChangeText={(t) => { setMaxVal(t); setError(null); }} onSubmitEditing={apply} keyboardType="number-pad" placeholder={translateCopy("En çok ₺", language)} placeholderTextColor={colors.subtle} style={inputStyle} />
+        <Pressable testID="price-apply" accessibilityRole="button" accessibilityLabel={translateCopy("Fiyatı uygula", language)} onPress={apply} style={({ hovered }: any) => ({ alignItems: "center", backgroundColor: hovered ? colors.primaryDark : colors.primary, borderRadius: 10, height: 38, justifyContent: "center", width: 38 })}>
+          <MaterialCommunityIcons name="magnify" size={18} color="#FFFFFF" />
+        </Pressable>
+      </View>
+      {error ? <Text accessibilityRole="alert" style={{ color: "#B42318", fontSize: 12 }}>{error}</Text> : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+        {PRICE_PRESETS.map((p) => {
+          const on = value === p.value;
+          return (
+            <Pressable key={p.value} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(on ? "" : p.value)} style={({ hovered }: any) => ({ backgroundColor: on ? colors.primary : hovered ? colors.primarySoft : "transparent", borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 4 })}>
+              <Text style={{ color: on ? "#FFFFFF" : colors.muted, fontSize: 11.5, fontWeight: "800" }}>{p.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

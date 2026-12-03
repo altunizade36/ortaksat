@@ -38,12 +38,13 @@ export function CompactFilterPanel({ children, onClear, onClose, resultLabel, ac
       <View style={{ flex: 1 }}/>
       <Pressable accessibilityRole="button" accessibilityLabel={tr("Filtreyi kapat")} onPress={onClose} style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" }}><Icon name="close" size={20} color={colors.muted}/></Pressable>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderTopWidth: 1, borderTopColor: colors.line }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderTopWidth: 1, borderTopColor: colors.line }} contentContainerStyle={{ flexGrow: 1, gap: 5, paddingHorizontal: 8, paddingVertical: 8 }}>
       {sections.map(section => {
         const on = active?.props.id === section.props.id;
-        return <Pressable key={section.props.id} accessibilityRole="button" accessibilityLabel={tr(`${section.props.label} filtresi`)} accessibilityState={{ selected: on }} onPress={() => setSelected(section.props.id)} style={{ flexGrow: 1, minHeight: TOUCH, paddingHorizontal: 8, flexDirection: "row", gap: 4, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: on ? colors.primary : "transparent" }}>
-          <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: on ? "700" : "600", color: on ? colors.primary : colors.muted }}>{tr(section.props.label)}</Text>
-          {section.props.badge ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary }}/> : null}
+        const count = section.props.badge ?? 0;
+        return <Pressable key={section.props.id} testID={`filter-tab-${section.props.id}`} accessibilityRole="tab" accessibilityLabel={tr(`${section.props.label} filtresi`)} accessibilityState={{ selected: on }} onPress={() => setSelected(section.props.id)} style={({ pressed }) => ({ flexGrow: 1, minHeight: 38, paddingHorizontal: 9, flexDirection: "row", gap: 5, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: on ? colors.primary : colors.line, backgroundColor: on ? colors.primarySoft : colors.surface, opacity: pressed ? 0.8 : 1 })}>
+          <Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: on ? "800" : "600", color: on ? colors.primaryDark : colors.ink }}>{tr(section.props.label)}</Text>
+          {count > 0 ? <View style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}><Text style={{ color: colors.surface, fontSize: 10.5, fontWeight: "800" }}>{count}</Text></View> : null}
         </Pressable>;
       })}
     </ScrollView>
@@ -64,7 +65,7 @@ export function CompactFilterPanel({ children, onClear, onClose, resultLabel, ac
 /** Başlıklı filtre grubu. `divided` = üstte ince ayırıcı (aynı sekmedeki 2.+ gruplar için). */
 export function FilterGroup({ title, divided, children }: { title?: string; divided?: boolean; children: ReactNode }) {
   return <View style={[{ gap: 8, minWidth: 0 }, divided ? { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 16 } : null]}>
-    {title ? <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "700" }}>{title}</Text> : null}
+    {title ? <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{title}</Text> : null}
     {children}
   </View>;
 }
@@ -88,8 +89,8 @@ export function FilterOptionGrid({ options, minColumnWidth = 128 }: { options: F
   const columns = width ? Math.max(2, Math.min(4, Math.floor((width + gap) / (minColumnWidth + gap)))) : 2;
   const cell = width ? Math.floor((width - gap * (columns - 1)) / columns) : undefined;
   return <View onLayout={event => { const next = Math.round(event.nativeEvent.layout.width); if (next !== width) setWidth(next); }} style={{ flexDirection: "row", flexWrap: "wrap", gap, minWidth: 0 }}>
-    {options.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: option.active }} onPress={option.onPress} style={({ pressed }) => ({ width: cell ?? "48%", minHeight: 40, paddingHorizontal: 8, paddingVertical: 6, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10, borderColor: option.active ? colors.primary : colors.line, backgroundColor: option.active ? colors.primarySoft : colors.surface, opacity: pressed ? 0.8 : 1 })}>
-      {option.icon ? <Icon name={option.icon} size={15} color={option.active ? colors.primary : colors.muted}/> : null}
+    {options.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: option.active }} onPress={option.onPress} style={({ pressed }) => ({ width: cell ?? "48%", minHeight: 40, paddingHorizontal: 8, paddingVertical: 6, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10, borderColor: option.active ? colors.primary : colors.line, backgroundColor: option.active ? colors.primarySoft : colors.surfaceAlt, opacity: pressed ? 0.8 : 1 })}>
+      {option.icon ? <Icon name={option.icon} size={15} color={option.active ? colors.primary : colors.muted}/> : option.active ? <Icon name="check" size={15} color={colors.primary}/> : null}
       <Text numberOfLines={2} style={{ flexShrink: 1, textAlign: "center", color: option.active ? colors.primary : colors.ink, fontSize: 13, lineHeight: 16, fontWeight: option.active ? "700" : "600" }}>{option.label}</Text>
     </Pressable>)}
   </View>;
