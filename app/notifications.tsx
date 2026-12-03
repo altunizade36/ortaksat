@@ -36,6 +36,7 @@ const typeIcons: Record<NotificationType, keyof typeof MaterialCommunityIcons.gl
   follow: "storefront-plus-outline",
   offer: "handshake",
   question: "comment-question-outline",
+  saved_search: "bookmark-check",
   system: "bullhorn-outline"
 };
 
@@ -46,11 +47,12 @@ const typeMeta: Record<NotificationType, { label: string; tint: string; color: s
   message: { label: "Mesaj", tint: colors.primarySoft, color: colors.primaryDark },
   payout: { label: "Komisyon", tint: colors.goldSoft, color: colors.gold },
   review: { label: "Değerlendirme", tint: colors.goldSoft, color: colors.gold },
-  price_drop: { label: "Fiyat düştü", tint: colors.successSoft, color: colors.success },
+  price_drop: { label: "Fiyat düştü", tint: colors.primarySoft, color: colors.primaryDark },
   sold: { label: "Satıldı", tint: colors.accentSoft, color: colors.accent },
   follow: { label: "Takip", tint: colors.primarySoft, color: colors.primaryDark },
   offer: { label: "Teklif", tint: colors.goldSoft, color: colors.goldInk },
   question: { label: "Soru", tint: colors.infoSoft, color: colors.info },
+  saved_search: { label: "Kayıtlı arama", tint: colors.primarySoft, color: colors.primaryDark },
   system: { label: "Duyuru", tint: colors.accentSoft, color: colors.accent }
 };
 
@@ -228,7 +230,7 @@ function NotificationsScreenInner() {
     const isRead = (n: DeskNotif) => !!notifications.find((x) => x.id === n.id)?.read;
     const totalUnread = all.filter((n) => !isRead(n)).length;
 
-    const counts: Record<NotificationType, number> = { application: 0, lead: 0, sale: 0, message: 0, payout: 0, review: 0, price_drop: 0, sold: 0, follow: 0, offer: 0, question: 0, system: 0 };
+    const counts: Record<NotificationType, number> = { application: 0, lead: 0, sale: 0, message: 0, payout: 0, review: 0, price_drop: 0, sold: 0, follow: 0, offer: 0, question: 0, saved_search: 0, system: 0 };
     all.forEach((n) => { counts[n.type] += 1; });
 
     const tabs: Array<{ key: typeof tab; label: string; count: number }> = [

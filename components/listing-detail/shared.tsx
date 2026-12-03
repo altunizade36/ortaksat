@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { PressLink } from "@/components/ui";
 import { UserAvatar } from "@/components/user-avatar";
+import { useProfileActivity, useSellerResponse } from "@/lib/activity";
 import { VerificationBadges } from "@/components/verification-badges";
 import { categoryChipLabel } from "@/lib/categories";
 import { listingCategoryPath } from "@/lib/category-match";
@@ -271,6 +272,9 @@ export function SellerSummary({ owner, ownerId, demo, activeCount }: { owner?: U
   const since = owner?.createdAt && !Number.isNaN(new Date(owner.createdAt).getTime()) ? String(new Date(owner.createdAt).getFullYear()) : "";
   const count = activeCount ?? owner?.listingCount ?? 0;
   const sales = owner?.successfulSales ?? 0;
+  // Güven işaretleri (sunucu yeterli veri yoksa boş döner — uydurma yok): yanıt süresi + son aktiflik.
+  const responseLabel = useSellerResponse(demo ? null : ownerId);
+  const activityLabel = useProfileActivity(demo ? null : ownerId);
   const facts = [
     since ? `${translateCopy("Üyelik", language)}: ${since}` : "",
     `${count} ${translateCopy("aktif ilan", language)}`,
@@ -280,7 +284,7 @@ export function SellerSummary({ owner, ownerId, demo, activeCount }: { owner?: U
   return (
     <View style={{ gap: 10 }}>
       <View style={{ alignItems: "center", flexDirection: "row", gap: 11 }}>
-        <UserAvatar uri={owner?.avatar} size={46} />
+        <UserAvatar uri={owner?.avatar} name={owner?.name} size={46} />
         <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
             <Text numberOfLines={2} style={{ color: colors.ink, flexShrink: 1, fontSize: 14.5, fontWeight: "800", lineHeight: 19 }}>{owner?.name || translateCopy("Satıcı", language)}</Text>
@@ -297,6 +301,22 @@ export function SellerSummary({ owner, ownerId, demo, activeCount }: { owner?: U
           </Text>
         </View>
       </View>
+      {responseLabel || activityLabel ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {responseLabel ? (
+            <View testID="seller-response" style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
+              <MaterialCommunityIcons name="message-reply-text-outline" size={14} color={colors.primaryDark} />
+              <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "700" }}>{translateCopy(responseLabel, language)}</Text>
+            </View>
+          ) : null}
+          {activityLabel ? (
+            <View style={{ alignItems: "center", flexDirection: "row", gap: 5 }}>
+              <MaterialCommunityIcons name="clock-check-outline" size={14} color={colors.primaryDark} />
+              <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "700" }}>{translateCopy(activityLabel, language)}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {!demo ? <VerificationBadges user={owner} size="sm" /> : null}
       <PressLink href={{ pathname: "/store/[id]", params: { id: ownerId } }} accessibilityLabel={translateCopy("Mağazayı aç", language)} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 6, justifyContent: "center", minHeight: 42, paddingHorizontal: 12 }}>
         <MaterialCommunityIcons name="storefront-outline" size={16} color={colors.primary} />

@@ -125,9 +125,12 @@ function ExploreScreenLegacy() {
   const params = useLocalSearchParams<{ q?: string; province?: string; district?: string; price?: string; comm?: string; rate?: string; rating?: string; featured?: string; stock?: string; verified?: string; open?: string; sort?: string; cat?: string; city?: string; tab?: string; attr?: string; num?: string }>();
   // Param değeri string | string[] gelebilir; tek değere indir.
   const sp = (v?: string | string[]) => (Array.isArray(v) ? v[0] ?? "" : v ?? "");
-  const { findUser, listings, isFavorite, toggleFavorite, loadMoreMarketplace, marketplaceHasMore, marketplaceInitialLoading, marketplaceLoadingMore, marketplaceLoadFailed, retryMarketplace } = useStore();
+  const { findUser, listings, isFavorite, toggleFavorite, loadMoreMarketplace, marketplaceHasMore, marketplaceInitialLoading, marketplaceLoadingMore, marketplaceLoadFailed, retryMarketplace, isAuthenticated } = useStore();
   const { ids: compareIds, toggle: toggleCompare } = useCompare();
   const { items: savedSearches, add: addSaved, remove: removeSaved } = useSavedSearches();
+  // Kaydedince ne olacağını söyle: girişliyse sunucu kayıtlı aramaya uyan YENİ ilanda bildirim yollar.
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const saveNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [seed, setSeed] = useState(1);
   // Filtre başlangıç durumu URL param'ından okunur → derin-linklenebilir/paylaşılabilir
@@ -474,6 +477,14 @@ function ExploreScreenLegacy() {
     }
   }
 
+  function saveCurrentSearch() {
+    addSaved(queryText, currentFilters());
+    setSaveNote(isAuthenticated
+      ? translateCopy("Kaydedildi. Bu aramaya uyan yeni ilan gelince bildirim göndereceğiz.", language)
+      : translateCopy("Bu cihazda kaydedildi. Yeni ilan bildirimi için giriş yap.", language));
+    if (saveNoteTimer.current) clearTimeout(saveNoteTimer.current);
+    saveNoteTimer.current = setTimeout(() => setSaveNote(null), 7000);
+  }
   // Masaüstü çubuğu: sıralama kendi menüsünde durduğu için çiplerde tekrar edilmez.
   const filterChips = activeChips.filter((c) => c.key !== "sort");
 
@@ -1023,11 +1034,12 @@ function ExploreScreenLegacy() {
               <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "800" }}>{countLabel} {translateCopy("ilan bulundu", language)}</Text>
             </View>
 
+            {saveNote ? <Text testID="save-search-note" accessibilityRole="alert" style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "700" }}>{saveNote}</Text> : null}
             {/* Kayıtlı aramalar + arama kaydet */}
             {(queryText || hasSaveableFilter || savedSearches.length > 0) ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {(queryText || hasSaveableFilter) && !isCurrentSaved ? (
-                  <Pressable onPress={() => addSaved(queryText, currentFilters())} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, paddingHorizontal: 13, paddingVertical: 8 }}>
+                  <Pressable onPress={saveCurrentSearch} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, paddingHorizontal: 13, paddingVertical: 8 }}>
                     <MaterialCommunityIcons name="bell-plus-outline" size={15} color={colors.primaryDark} />
                     <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "900" }}>{queryText ? `“${queryText}” ${translateCopy("aramasını kaydet", language)}` : translateCopy("Bu filtreyi kaydet", language)}</Text>
                   </Pressable>
@@ -1449,10 +1461,11 @@ function ExploreScreenLegacy() {
         {/* MOBİL PARİTE: Kayıtlı aramalar yalnız masaüstündeydi → hesaba kayıtlı + Supabase'e
             senkron olmasına rağmen mobil/native'de HİÇBİR yüzey gösteremiyordu. Yatay şerit
             (320px güvenli): mevcut aramayı/filtreyi kaydet + kayıtlı olanlara tek dokunuşla dön. */}
+        {saveNote ? <Text testID="save-search-note" accessibilityRole="alert" style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "700" }}>{saveNote}</Text> : null}
         {(((queryText || hasSaveableFilter) && !isCurrentSaved) || savedSearches.length > 0) ? (
           <HorizontalScroll  showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 8, paddingVertical: 2 }}>
             {(queryText || hasSaveableFilter) && !isCurrentSaved ? (
-              <Pressable onPress={() => addSaved(queryText, currentFilters())} accessibilityRole="button" style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: 44, paddingHorizontal: 11, paddingVertical: 6 }}>
+              <Pressable onPress={saveCurrentSearch} accessibilityRole="button" style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: 44, paddingHorizontal: 11, paddingVertical: 6 }}>
                 <MaterialCommunityIcons name="bell-plus-outline" size={14} color={colors.primaryDark} />
                 <Text numberOfLines={1} style={{ color: colors.primaryDark, fontSize: 11.5, fontWeight: "900", maxWidth: 190 }}>{queryText ? `“${queryText}” ${translateCopy("aramasını kaydet", language)}` : translateCopy("Bu filtreyi kaydet", language)}</Text>
               </Pressable>

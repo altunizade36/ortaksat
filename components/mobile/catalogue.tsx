@@ -39,7 +39,7 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
   useEffect(() => { setSearchDraft(typeof params.q === "string" ? params.q : ""); }, [params.q]);
   const restored=restoreMobileSearch(params.saved);
   const router = useRouter();
-  const { listings, categoryTree, marketplaceInitialLoading, marketplaceLoadFailed, retryMarketplace } = useStore();
+  const { listings, categoryTree, marketplaceInitialLoading, marketplaceLoadFailed, retryMarketplace, isAuthenticated } = useStore();
   const { wide, maxWidth } = useMobileLayout();
   const [remote, setRemote] = useState<Listing[]>([]);
   const [total, setTotal] = useState(0);
@@ -200,7 +200,7 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
         {Object.entries(f.attrs).filter(([, v]) => Array.isArray(v) ? v.length : v).map(([key, v]) => <MobileChip key={key} label={`${fieldLabel(key)}: ${valueLabel(v)} ×`} onPress={() => update({ attrs: { ...f.attrs, [key]: "" } })} />)}
         {Object.entries(f.ranges).filter(([,v]) => v.min || v.max).map(([key,v]) => <MobileChip key={key} label={`${fieldLabel(key)}: ${v.min || "0"} – ${v.max || "∞"} ×`} onPress={() => update({ ranges: { ...f.ranges, [key]: { min: "", max: "" } } })} />)}
         {Object.entries(f.texts).filter(([,v]) => v).map(([key,v]) => <MobileChip key={key} label={`${fieldLabel(key)}: ${v} ×`} onPress={() => update({ texts: { ...f.texts, [key]: "" } })} />)}
-        <MobileChip label="Kategori" icon="view-grid-outline" onPress={() => setCategoryOpen(true)} /><View style={{ flex: 1 }} /><MobileChip label="Aramayı Kaydet" icon="bookmark-outline" onPress={()=>{saved.add(query,{mobile:f,cat:node?.slug,sort:sortKey});showToast("Arama bu cihazda kaydedildi.");}}/><MobileChip label={activeFilters ? `Filtrele (${activeFilters})` : "Filtrele"} icon="tune-variant" selected={activeFilters > 0} onPress={() => setFilterOpen(true)} />
+        <MobileChip label="Kategori" icon="view-grid-outline" onPress={() => setCategoryOpen(true)} /><View style={{ flex: 1 }} /><MobileChip label="Aramayı Kaydet" icon="bookmark-outline" onPress={()=>{saved.add(query,{mobile:f,cat:node?.slug,sort:sortKey});showToast(isAuthenticated ? "Arama kaydedildi. Uyan yeni ilan gelince bildirim göndereceğiz." : "Arama bu cihazda kaydedildi. Yeni ilan bildirimi için giriş yap.");}}/><MobileChip label={activeFilters ? `Filtrele (${activeFilters})` : "Filtrele"} icon="tune-variant" selected={activeFilters > 0} onPress={() => setFilterOpen(true)} />
       </View>
       {activeFilters > 0 && <View style={{ marginBottom: 10, gap: 7 }}><Text style={ms.muted}>{activeFilters} filtre uygulandı</Text><HorizontalScroll showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {([['photos', 'Fotoğraflı'], ['urgent', 'Acil'], ['warranty', 'Garantili'], ['exchange', 'Takaslı']] as const).filter(([key]) => f[key]).map(([key, label]) => <MobileChip key={key} label={`${label} ×`} onPress={() => update({ [key]: false })} />)}

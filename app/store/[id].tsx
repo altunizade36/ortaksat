@@ -1,5 +1,5 @@
 import { TrustEntry } from "@/components/trust/entry";
-import { useProfileActivity } from "@/lib/activity";
+import { useProfileActivity, useSellerResponse } from "@/lib/activity";
 import { sortByStoreOrder } from "@/lib/store-order";
 import { displayListingTitle } from "@/lib/listing-title";
 import { UserAvatar } from "@/components/user-avatar";
@@ -194,6 +194,7 @@ function StoreScreenLegacy() {
   const hiddenCount = sellerListings.length - shownListings.length;
   const activeListings = scopedListings.filter((listing) => listing.status === "active");
   const tab: ProfileTab = pickedTab ?? (activeListings.length > 0 ? "listings" : "about");
+  const responseLabel = useSellerResponse(id); // "Genelde 1 saat içinde yanıt verir" (yeterli veri yoksa boş)
   const activityLabel = useProfileActivity(id); // "Bugün aktif" / "Bu hafta aktif" (kaba aralık; bkz. lib/activity.ts)
   const totalCommission = activeListings.reduce((sum, listing) => {
     return sum + (listing.commissionType === "rate" ? Math.round((listing.price * listing.commissionValue) / 100) : listing.commissionValue);
@@ -408,6 +409,12 @@ function StoreScreenLegacy() {
                     <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
                       <MaterialCommunityIcons name="lightning-bolt" size={15} color={colors.muted} />
                       <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "700" }}>%{seller.responseRate} {translateCopy("yanıt", language)}</Text>
+                    </View>
+                  ) : null}
+                  {responseLabel ? (
+                    <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
+                      <MaterialCommunityIcons name="message-reply-text-outline" size={15} color={colors.primaryDark} />
+                      <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "700" }}>{translateCopy(responseLabel, language)}</Text>
                     </View>
                   ) : null}
                   {activityLabel ? (
@@ -755,6 +762,7 @@ function StoreScreenLegacy() {
                 {seller.city ? <MetaBit icon="map-marker-outline" text={seller.city} /> : null}
                 {memberLabel ? <MetaBit icon="calendar-check-outline" text={memberLabel} /> : null}
                 {activityLabel ? <MetaBit icon="clock-check-outline" text={translateCopy(activityLabel, language)} strong /> : null}
+                {responseLabel ? <MetaBit icon="message-reply-text-outline" text={translateCopy(responseLabel, language)} strong /> : null}
               </View>
             ) : null}
           </View>
