@@ -14,7 +14,7 @@ test("ADMIN: canlı kullanıcı aktivitesi (heartbeat + grafik)", async ({ page 
   await page.waitForTimeout(2000);
   await page.getByPlaceholder(/eposta|@/i).first().fill(email);
   await page.getByPlaceholder(/şifre/i).first().fill(PW);
-  await page.getByText("Giriş Yap", { exact: true }).last().click();
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
   await page.waitForTimeout(5000); // presence heartbeat
 
   await page.goto("/admin", { waitUntil: "domcontentloaded" });

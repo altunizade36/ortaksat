@@ -7,7 +7,7 @@ async function login(page: Page, email: string) {
   await page.waitForTimeout(1500);
   await page.getByPlaceholder(/eposta|@/i).first().fill(email);
   await page.getByPlaceholder(/şifre/i).first().fill(PW);
-  await page.getByText("Giriş Yap", { exact: true }).last().click().catch(() => {});
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click().catch(() => {});
   await page.waitForTimeout(5000);
 }
 test("EMLAK yeni yapı derin drill", async ({ browser }) => {

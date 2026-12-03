@@ -21,8 +21,8 @@ test("Uygulama İlanlarım: yayın yeri + Satıldı + yayındaki ilanı sil", as
   const email = uniqueEmail("ilanlarim");
   const uid = await createConfirmedUser(email, PW, "E2E Ilanlarim");
   const insert = (title: string, slug: string) => runSql<Array<{ id: string }>>(`
-    insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency, attributes)
-    values ('${uid}', '${title}', '${slug}-${Date.now()}', 'E2E İlanlarım denemesi için ürün açıklaması yeterince uzun.', 3200, 'rate', 12, 'Yazıcı & Tarayıcı', 'İstanbul', 'active', 'open', 'TRY',
+    insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency, attributes)
+    values ('${uid}', 5, '${title}', '${slug}-${Date.now()}', 'E2E İlanlarım denemesi için ürün açıklaması yeterince uzun.', 3200, 'rate', 12, 'Yazıcı & Tarayıcı', 'İstanbul', 'active', 'open', 'TRY',
             '{"_root":"İkinci El & Sıfır Alışveriş","_leaf":"Yazıcı & Tarayıcı","_path":["ikinci-el-ve-sifir-alisveris","elektronik","yazici-ve-tarayici"]}'::jsonb)
     returning id;`).then((rows) => rows[0].id);
   const soldId = await insert("E2E Satilacak Urun", "e2e-satilacak");

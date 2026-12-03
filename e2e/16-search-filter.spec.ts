@@ -16,7 +16,7 @@ async function login(page: Page, email: string) {
   await page.waitForTimeout(1500);
   await page.getByPlaceholder(/eposta|e-posta|@/i).first().fill(email);
   await page.getByPlaceholder(/şifre/i).first().fill(PW);
-  await page.getByText("Giriş Yap", { exact: true }).last().click();
+  await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
   await page.waitForTimeout(4000);
 }
 
@@ -26,8 +26,8 @@ test("Arama Türkçe-katlama fallback: 'sisli' → 'Şışlı' ilanını bulur",
   const token = `Sisli${stamp}`.replace("Sisli", "Şışlı"); // "Şışlı<stamp>" (Türkçe harfli)
   const title = `${token} Powerbank E2E ${E2E_LISTING_TAG}`;
   await runSql(`
-    insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
-    values ('${ownerId}', '${title}', 'e2e-sarj-${stamp}', 'Otomatik test — hızlı şarj powerbank orijinal kutulu.', 500, 'rate', 10, 'Elektronik', 'İstanbul', 'active', 'open', 'TRY');
+    insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
+    values ('${ownerId}', 5, '${title}', 'e2e-sarj-${stamp}', 'Otomatik test — hızlı şarj powerbank orijinal kutulu.', 500, 'rate', 10, 'Elektronik', 'İstanbul', 'active', 'open', 'TRY');
   `);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/explore", { waitUntil: "domcontentloaded" });
@@ -66,6 +66,7 @@ test("Partner fırsatları mobilde komisyon + sıralama çipleri gösterir", asy
   await page.waitForTimeout(4500);
   await page.screenshot({ path: "e2e-artifacts/partner-mobile-filters.png", fullPage: true });
   const body = await page.locator("body").innerText();
-  expect(body, "komisyon çipi görünmeli").toContain("%10+");
-  expect(body, "sıralama çipi görünmeli").toContain("Yüksek komisyon");
+  // Komisyon seçenekleri artık "Filtrele" panelinde; ekranda filtre düğmesi + sıralama çipleri görünür.
+  expect(body, "filtre düğmesi görünmeli").toContain("Filtrele");
+  expect(body, "sıralama çipi görünmeli").toContain("Yüksek Komisyon");
 });

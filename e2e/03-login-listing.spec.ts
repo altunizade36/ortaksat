@@ -67,8 +67,8 @@ test("kullanıcının ilanı DB'de oluşturulunca keşfet/kategori/detayda gör�
   const ownerId = await createConfirmedUser(email, PASSWORD, "E2E Satici");
   const title = `E2E Test Koltuk Takımı ${E2E_LISTING_TAG}`;
   const rows = await runSql<Array<{ id: string; slug: string }>>(`
-    insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
-    values ('${ownerId}', '${title}', 'e2e-test-koltuk-${Date.now()}', 'E2E test açıklaması: dayanıklı, temiz, ikinci el koltuk takımı. Otomatik test verisidir.', 12500, 'rate', 10, 'Ev & Yaşam', 'İstanbul', 'active', 'open', 'TRY')
+    insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
+    values ('${ownerId}', 5, '${title}', 'e2e-test-koltuk-${Date.now()}', 'E2E test açıklaması: dayanıklı, temiz, ikinci el koltuk takımı. Otomatik test verisidir.', 12500, 'rate', 10, 'Ev & Yaşam', 'İstanbul', 'active', 'open', 'TRY')
     returning id, slug;
   `);
   const listingId = rows[0]?.id;

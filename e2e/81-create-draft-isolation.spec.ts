@@ -15,7 +15,7 @@ async function login(page: Page, email: string) {
   if (await emailBtn.count().then((c) => c > 0).catch(() => false)) {
     await emailBtn.click();
   } else {
-    await page.getByText("Giriş Yap", { exact: true }).last().click();
+    await page.getByRole("button", { name: "E-posta ile giriş yap" }).last().click();
   }
   await page.waitForTimeout(5500);
 }

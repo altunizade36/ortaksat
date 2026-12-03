@@ -85,8 +85,8 @@ test("Yayın yeri kartı + mağaza sırası uçtan uca", async ({ page }) => {
   // İkinci ilan doğrudan eklenir (başlık kuralı köşeli parantezi reddettiği için seedListing kullanılmıyor;
   // temizlik deneme hesabının sahipliğinden yapılır).
   const seeded = await runSql<Array<{ id: string }>>(`
-    insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
-    values ('${uid}', 'E2E Sira Ikinci Urun', 'e2e-sira-${Date.now()}', 'E2E mağaza sırası denemesi için ikinci ürün açıklaması yeterince uzun.', 3200, 'rate', 12, 'Elektronik', 'İstanbul', 'active', 'open', 'TRY')
+    insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
+    values ('${uid}', 5, 'E2E Sira Ikinci Urun', 'e2e-sira-${Date.now()}', 'E2E mağaza sırası denemesi için ikinci ürün açıklaması yeterince uzun.', 3200, 'rate', 12, 'Elektronik', 'İstanbul', 'active', 'open', 'TRY')
     returning id;`);
   const secondId = seeded[0].id;
 

@@ -61,8 +61,8 @@ test("ŞİFRE: değiştirilir → yeni şifreyle giriş yapılabilir", async ({ 
 
 test("MAĞAZA: satıcı mağaza sayfası ilanlarını gösterir", async ({ page }) => {
   const sellerId = await createConfirmedUser(uniqueEmail("store"), PW, "E2E Magaza Satici");
-  await runSql(`insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
-    values ('${sellerId}','E2E Magaza Urun E2ETEST','e2e-store-${Date.now()}','E2E magaza test urunu aciklama yeterince uzun olsun diye yaziyoruz.',5500,'rate',10,'Ev & Yaşam','İstanbul','active','open','TRY');`);
+  await runSql(`insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
+    values ('${sellerId}', 5,'E2E Magaza Urun E2ETEST','e2e-store-${Date.now()}','E2E magaza test urunu aciklama yeterince uzun olsun diye yaziyoruz.',5500,'rate',10,'Ev & Yaşam','İstanbul','active','open','TRY');`);
   await page.goto(`/store/${sellerId}`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3500);
   await page.screenshot({ path: "e2e-artifacts/SC-store.png", fullPage: true });
@@ -106,13 +106,13 @@ test("ORTAK OL: not ile başvuru → partnership/lead kaydı + referans linki", 
   const { listingId } = await seedConversation(sellerId, buyerId); // ilan üretir
   void listingId;
   // Ayrı bir OPEN ilan (aynı satıcı) — ortak olma için
-  const lr = await runSql<Array<{ id: string }>>(`insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
-    values ('${sellerId}','E2E Ortak Urun E2ETEST','e2e-ortak-${Date.now()}','E2E ortak test urunu aciklama yeterince uzun.',7000,'rate',15,'Elektronik','İstanbul','active','open','TRY') returning id;`);
+  const lr = await runSql<Array<{ id: string }>>(`insert into listings (owner_id, stock_count, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency)
+    values ('${sellerId}', 5,'E2E Ortak Urun E2ETEST','e2e-ortak-${Date.now()}','E2E ortak test urunu aciklama yeterince uzun.',7000,'rate',15,'Elektronik','İstanbul','active','open','TRY') returning id;`);
   const oid = lr[0].id;
   await login(page, buyerEmail);
   await page.goto(`/listing/${oid}`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3000);
-  await page.getByText(/Hemen Ortak Ol ve Kazan/i).first().click();
+  await page.getByRole("button", { name: /^(Hemen )?Ortak Ol/i }).first().click();
   await page.waitForTimeout(2500);
   await page.getByText(/Ortak ol|Başvur|Onayla|Gönder|Bağlantı oluştur/i).last().click().catch(() => {});
   await page.waitForTimeout(2500);

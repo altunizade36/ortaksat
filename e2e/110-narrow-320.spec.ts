@@ -22,7 +22,7 @@ test("320px: header ve keşfet yatay taşma YAPMAZ", async ({ browser }) => {
   expect(ov, `320px'te sayfa ${ov}px yana taşıyor`).toBeLessThanOrEqual(1);
 
   // Marka yazısı header aksiyon butonlarının ALTINA girmemeli: wordmark görünür olmalı.
-  const brand = page.getByText("ortaksat", { exact: true }).first();
+  const brand = page.getByRole("link", { name: /ortaksat/i }).first(); // marka artık logo resmi (yazı değil)
   await expect(brand).toBeVisible();
   await ctx.close();
 });
