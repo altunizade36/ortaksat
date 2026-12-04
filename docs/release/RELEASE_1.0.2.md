@@ -1,6 +1,6 @@
 # Uygulama güncellemesi 1.0.2 — yayın paketi
 
-Durum (2026-12-03): YAYINA GÖNDERİLİYOR. EAS derlemeleri: iOS 7fd00e2f-10de-48ed-ae26-7961ceb91c32, Android f66e00ce-ce4b-4ba0-bc1d-232c09bd78a5 (commit 828334e10).
+Durum (2026-12-04): GÖNDERİLDİ — iOS 1.0.2 (13) WAITING_FOR_REVIEW, Android 1.0.2 (vc6) alpha. en-GB sayfasında supportUrl boştu → Apple 409 verdi, dolduruldu. EAS derlemeleri: iOS 8b1a7868-6d68-4c93-9943-36df06f44ea5 (derleme 13), Android d210c8e9-3a8f-44b4-b819-bf1ed8a5ff25 (commit d2f663602). Eski derlemeler (7fd00e2f / derleme 12) ESKİ koddur, kullanılmaz.
 Mağazadaki son sürümler: iOS 1.0.1 (yayında), Android 1.0.1 / versionCode 2 (kapalı test = `alpha`; üretim kanalı boş).
 
 ## Bu sürümde (1.0.1'den beri)
@@ -14,6 +14,11 @@ Mağazadaki son sürümler: iOS 1.0.1 (yayında), Android 1.0.1 / versionCode 2 
 - Filtreleme yenilendi: masaüstünde kaldırılabilir filtre çipleri + Sırala menüsü + bölümlü panel,
   telefonda rozetli sekmeler, uygulamada kart bölümler.
 - Hesap menüsü ve kategori arama turu (2026-12-01/02), Vasıta motor seviyesi, ayrıntılı ilan formları.
+- Kayıtlı arama bildirimi (yeni ilan eşleşince; 3 saatte 1, günde en çok 10), satıcı yanıt süresi rozeti.
+- Müşteri aşamaları: Randevu alındı + Teklif verildi (lib/lead-status.ts tek kaynak); Ortak Aranıyor kategori sayaçları.
+- Profil simgesi: yalnız fotoğraf ya da adın ilk harfi; Google'ın otomatik harf resmi ayıklanır.
+- Kısaltılmış bağlantılar (/ilan, /magaza, /sohbet…) "bulunamadı" yerine ilgili ekrana açılır.
+- (Sunucu) ilan sınırı yalnız hedefli hesapta kategori kuralı; diğer herkes sınırsız.
 
 Cihazda doğrulanan (Android emülatör, Expo Go, 2026-12-03): giriş, sohbet, alıntıya gitme, uzun bas menüsü,
 tam emoji seçici + tepki, mesaj düzenleme, favori fiyat alarmı, gelen kutusu, bildirimler.
@@ -22,8 +27,9 @@ Denenmeyen: gerçek iPhone/iPad, kamera ve PDF seçimi (emülatörde dosya yok),
 ## Yenilikler metni (App Store "What's New" + Play sürüm notu, ≤500 karakter)
 
 ```
-Mesajlaşma baştan güçlendi: mesajlara yanıt ver, 15 dakika içinde düzenle ya da geri al, istediğin emojiyle tepki ver. Sohbetleri sabitle, sessize al, arşivle. Birden çok fotoğraf, kamera ve PDF gönder; yazdıkların taslak olarak saklanır. Favorilerinde ilan başına fiyat düşüş alarmı, bildirimleri tek tek silme ve daha hızlı kategori araması geldi.
+Kayıtlı aramana uyan yeni ilan çıkınca bildirim al. Satıcının genelde ne kadar sürede yanıt verdiğini gör. Ortaklar müşteri sürecini randevu ve teklif aşamalarıyla takip eder. Mesajlaşma güçlendi: yanıtla, 15 dakika içinde düzenle ya da geri al, emojiyle tepki ver; sohbetleri sabitle, sessize al, arşivle. Favorilerde fiyat düşüş alarmı, yenilenen filtreler, profilde fotoğraf ya da baş harf ve daha hızlı kategori araması.
 ```
+(ASC'ye `aso-yaz` ile tr + en-GB whatsNew olarak yazıldı.)
 
 ## Adımlar (Apple şifresi gerekmez; Node yolu: `audit/runtime/node-v24.14.1-win-x64`)
 

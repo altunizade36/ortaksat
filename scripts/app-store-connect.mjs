@@ -209,8 +209,9 @@ async function asoWrite(file) {
       console.log(`[${locale}] ad/alt başlık yazıldı`);
     }
     const v = vlocs.find((x) => x.attributes.locale === locale);
-    if (v && (w.keywords || w.promotionalText)) {
-      await api(`/v1/appStoreVersionLocalizations/${v.id}`, "PATCH", { data: { type: "appStoreVersionLocalizations", id: v.id, attributes: { ...(w.keywords ? { keywords: w.keywords } : {}), ...(w.promotionalText ? { promotionalText: w.promotionalText } : {}) } } });
+    if (w.whatsNew && w.whatsNew.length > 4000) throw new Error(`${locale} yenilikler 4000'i aşıyor`);
+    if (v && (w.keywords || w.promotionalText || w.whatsNew)) {
+      await api(`/v1/appStoreVersionLocalizations/${v.id}`, "PATCH", { data: { type: "appStoreVersionLocalizations", id: v.id, attributes: { ...(w.keywords ? { keywords: w.keywords } : {}), ...(w.promotionalText ? { promotionalText: w.promotionalText } : {}), ...(w.whatsNew ? { whatsNew: w.whatsNew } : {}) } } });
       console.log(`[${locale}] anahtar kelime/tanıtım metni yazıldı (sürüm ${version.attributes.versionString})`);
     }
     if (!l && !v) console.log(`[${locale}] bu dilde sayfa yok — atlandı`);
