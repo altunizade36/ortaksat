@@ -28,6 +28,7 @@ import type { SaleStatus } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { saleStatusLabels } from "@/lib/status-labels";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
+import { SmallButton, StripStat } from "@/components/panel-kit";
 
 const STATUS_META: Record<SaleStatus, { label: string; tint: string; color: string }> = {
   pending: { label: saleStatusLabels.pending, tint: colors.warningSoft, color: colors.warning },
@@ -188,19 +189,22 @@ function EarningsScreenInner() {
   );
 
   if (isWideWeb) {
-    const stats: Array<{ icon: keyof typeof MaterialCommunityIcons.glyphMap; tint: string; color: string; value: string; title: string; sub: string }> = isSeller
+    // Tek ince rakam şeridi (2026-12-05): eskiden simge karolu 4 kutu vardı ve "Kazanç" ile "Bu ay" aynı tutarı
+    // tekrarlıyordu; açık tutar sağ sütundaki lacivert kartta üçüncü kez yazılıyordu.
+    const periodCount = periodCounted.length;
+    const stats: Array<{ label: string; value: string; hint: string; warn?: boolean }> = isSeller
       ? [
-          { icon: "cash-register", tint: colors.successSoft, color: colors.success, value: sumGrouped(periodCounted, (t) => t.amount), title: translateCopy("Ciro", language), sub: `${periodLabel} · ${translateCopy("iptaller hariç", language)}` },
-          { icon: "handshake-outline", tint: colors.violetSoft, color: colors.violet, value: sumGrouped(periodCounted, (t) => t.commission), title: translateCopy("Ortağa komisyon", language), sub: periodLabel },
-          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), title: translateCopy("Ödenen komisyon", language), sub: `${periodLabel} · ${translateCopy("ortaklara ödediğin", language)}` },
-          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: pendingLabel, title: translateCopy("Ödenecek komisyon", language), sub: translateCopy("Şu an açık · anlaşmazlık hariç", language) }
+          { label: translateCopy("Ciro", language), value: sumGrouped(periodCounted, (t) => t.amount), hint: `${periodLabel} · ${periodCount} ${translateCopy("satış", language)}` },
+          { label: translateCopy("Ortağa komisyon", language), value: sumGrouped(periodCounted, (t) => t.commission), hint: periodLabel },
+          { label: translateCopy("Ödenen komisyon", language), value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), hint: `${periodLabel} · ${translateCopy("ortaklara ödediğin", language)}` },
+          { label: translateCopy("Ödenecek komisyon", language), value: pendingLabel, hint: translateCopy("Şu an açık", language), warn: true }
         ]
       : [
-          { icon: "cash-multiple", tint: colors.successSoft, color: colors.success, value: sumGrouped(periodCounted, (t) => t.commission), title: translateCopy("Kazanç", language), sub: `${periodLabel} · ${translateCopy("iptaller hariç", language)}` },
-          { icon: "check-decagram-outline", tint: colors.primarySoft, color: colors.primaryDark, value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), title: translateCopy("Tahsil edilen", language), sub: `${periodLabel} · ${translateCopy("satıcıdan aldıkların", language)}` },
-          { icon: "clock-outline", tint: colors.goldSoft, color: colors.gold, value: pendingLabel, title: translateCopy("Tahsil edilecek", language), sub: translateCopy("Şu an açık · anlaşmazlık hariç", language) },
-          { icon: "trending-up", tint: colors.violetSoft, color: colors.violet, value: money(monthEarn), title: translateCopy("Bu ay", language), sub: `${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}` }
-        ];
+          { label: translateCopy("Kazanç", language), value: sumGrouped(periodCounted, (t) => t.commission), hint: `${periodLabel} · ${periodCount} ${translateCopy("satış", language)}` },
+          { label: translateCopy("Tahsil edilen", language), value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), hint: `${periodLabel} · ${translateCopy("satıcıdan aldıkların", language)}` },
+          { label: translateCopy("Tahsil edilecek", language), value: pendingLabel, hint: translateCopy("Şu an açık · anlaşmazlık hariç", language), warn: true },
+          { label: translateCopy("Bu ay", language), value: money(monthEarn), hint: `${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}` }
+        ].filter((x, idx) => !(idx === 3 && period === "month"));
 
     return (
       <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false} contentContainerStyle={{ backgroundColor: colors.background, flexGrow: 1, paddingBottom: 0 }} style={{ backgroundColor: colors.background }}>
@@ -225,16 +229,9 @@ function EarningsScreenInner() {
           </View>
         </View>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
-          {stats.map((s) => (
-            <View key={s.title} style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, flexBasis: 220, flexGrow: 1, gap: 10, minWidth: 0, padding: 16 }}>
-              <View style={{ alignItems: "center", backgroundColor: s.tint, borderRadius: 12, height: 44, justifyContent: "center", width: 44 }}>
-                <MaterialCommunityIcons name={s.icon} size={23} color={s.color} />
-              </View>
-              <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{s.value}</Text>
-              <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{s.title}</Text>
-              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{s.sub}</Text>
-            </View>
+        <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: "row" }}>
+          {stats.map((st, idx) => (
+            <StripStat key={st.label} wide first={idx === 0} label={st.label} value={st.value} hint={st.hint} warn={st.warn && st.value !== money(0)} />
           ))}
         </View>
 
@@ -244,7 +241,7 @@ function EarningsScreenInner() {
             <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, gap: 16, padding: 20 }}>
               <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between" }}>
                 <View>
-                  <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{translateCopy(isSeller ? "Ciro grafiği" : "Kazanç grafiği", language)}</Text>
+                  <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{translateCopy(isSeller ? "Ciro grafiği" : "Kazanç grafiği", language)}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>{translateCopy(isSeller ? "Son 6 ay satış ciron" : "Son 6 ay komisyon kazancın", language)}</Text>
                 </View>
                 {growth !== null ? (
@@ -264,7 +261,7 @@ function EarningsScreenInner() {
             {/* Transactions */}
             <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, overflow: "hidden" }}>
               <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between", padding: 18 }}>
-                <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{translateCopy(isSeller ? "Satış hareketleri" : "Komisyon hareketleri", language)}</Text>
+                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{translateCopy(isSeller ? "Satış hareketleri" : "Komisyon hareketleri", language)}</Text>
                 {txns.length ? (
                   <Pressable accessibilityRole="button" onPress={downloadReport} hitSlop={8} style={{ alignItems: "center", flexDirection: "row", gap: 5, minHeight: 40 }}>
                     <MaterialCommunityIcons name="download-outline" size={16} color={colors.primaryDark} />
@@ -329,28 +326,23 @@ function EarningsScreenInner() {
 
           {/* Sidebar */}
           <View style={{ gap: 16, width: 300 }}>
-            <View style={{ backgroundColor: colors.primaryDark, borderRadius: 16, gap: 10, padding: 18 }}>
-              <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "700" }}>{translateCopy(isSeller ? "Ödenecek komisyon" : "Tahsil edilecek komisyon", language)}</Text>
-              <Text adjustsFontSizeToFit numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "900" }}>{pendingLabel}</Text>
-              <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: "600" }}>{translateCopy(isSeller ? "Onaylanan satışlar için ortaklara ödeyeceğin komisyon. Doğrudan anlaştığınız kanaldan ödersin." : "Onaylanan satışların komisyonu. Tutarı satıcıdan doğrudan tahsil edersin.", language)}</Text>
+            {/* Ödeme bilgisi: tek sade kart (lacivert tutar kartı şeritteki "Tahsil edilecek"i tekrarlıyordu). */}
+            <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, gap: 8, padding: 16 }}>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                <MaterialCommunityIcons name="information-outline" size={18} color={colors.primaryDark} />
+                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy(isSeller ? "Komisyon nasıl ödenir?" : "Komisyon nasıl alınır?", language)}</Text>
+              </View>
+              <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600", lineHeight: 19 }}>{translateCopy(isSeller ? "OrtakSat para tutmaz veya transfer etmez. Ortağının komisyonunu, anlaştığınız kanaldan (havale/EFT, elden vb.) doğrudan sen ödersin. Ödedikten sonra satışı satıcı panelinden “Ödendi” işaretle." : "OrtakSat para tutmaz veya transfer etmez. Komisyonunu satıcı, anlaştığınız kanaldan (havale/EFT, elden vb.) doğrudan sana öder. Ödemeyi aldığında satışı “Ödendi” olarak işaretle.", language)}</Text>
               <Link href="/messages" asChild>
-                <Pressable style={{ alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 10, flexDirection: "row", gap: 7, justifyContent: "center", marginTop: 4, paddingVertical: 11 }}>
-                  <MaterialCommunityIcons name="message-text-outline" size={18} color={colors.primaryDark} />
-                  <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{translateCopy(isSeller ? "Ortaklara mesaj at" : "Satıcıya mesaj at", language)}</Text>
+                <Pressable accessibilityRole="button" style={{ alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 34, paddingHorizontal: 11 }}>
+                  <MaterialCommunityIcons name="message-text-outline" size={15} color={colors.primaryDark} />
+                  <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "700" }}>{translateCopy(isSeller ? "Ortaklara mesaj at" : "Satıcıya mesaj at", language)}</Text>
                 </Pressable>
               </Link>
             </View>
 
-            <View style={{ backgroundColor: colors.infoSoft, borderColor: colors.info, borderRadius: 16, borderWidth: 1, gap: 8, padding: 18 }}>
-              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-                <MaterialCommunityIcons name="information-outline" size={20} color={colors.info} />
-                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{translateCopy(isSeller ? "Komisyon nasıl ödenir?" : "Komisyon nasıl alınır?", language)}</Text>
-              </View>
-              <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600", lineHeight: 19 }}>{translateCopy(isSeller ? "OrtakSat para tutmaz veya transfer etmez. Ortağının komisyonunu, anlaştığınız kanaldan (havale/EFT, elden vb.) doğrudan sen ödersin. Ödedikten sonra satışı satıcı panelinden “Ödendi” işaretle." : "OrtakSat para tutmaz veya transfer etmez. Komisyonunu satıcı, anlaştığınız kanaldan (havale/EFT, elden vb.) doğrudan sana öder. Ödemeyi aldığında satışı “Ödendi” olarak işaretle.", language)}</Text>
-            </View>
-
-            <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, gap: 10, padding: 18 }}>
-              <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>{translateCopy(isSeller ? "En çok satan" : "En çok kazandıran", language)}</Text>
+            <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, gap: 10, padding: 16 }}>
+              <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy(isSeller ? "En çok satan" : "En çok kazandıran", language)}</Text>
               {topListings.length === 0 ? <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>{translateCopy(isSeller ? "Satış yaptıkça en çok satan ilanların burada sıralanır." : "Ortak satış yaptıkça en çok kazandıran ilanların burada sıralanır.", language)}</Text> : null}
               {topListings.map((t, i) => (
                 <View key={t.id} style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
@@ -379,36 +371,27 @@ function EarningsScreenInner() {
       </View>
       {RoleToggle ? <View style={{ alignSelf: "flex-start" }}>{RoleToggle}</View> : null}
 
-      {/* Hero — bekleyen komisyon + CTA (masaüstü sidebar paritesi). Yalnız satış varken. */}
-      {txns.length > 0 ? (
-        <View style={{ backgroundColor: colors.primaryDark, borderRadius: 16, gap: 7, padding: 16 }}>
-          <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "700" }}>{translateCopy(isSeller ? "Ödenecek komisyon" : "Tahsil edilecek komisyon", language)}</Text>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "900" }}>{pendingLabel}</Text>
-          <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{translateCopy(isSeller ? "Onaylanan satışlar için ortaklara ödeyeceğin komisyon." : "Onaylanan satışların komisyonu; satıcıdan doğrudan tahsil edersin.", language)}</Text>
-          <Link href="/messages" asChild>
-            <Pressable style={{ alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 10, flexDirection: "row", gap: 7, justifyContent: "center", marginTop: 3, paddingVertical: 10 }}>
-              <MaterialCommunityIcons name="message-text-outline" size={17} color={colors.primaryDark} />
-              <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "900" }}>{translateCopy(isSeller ? "Ortaklara mesaj at" : "Satıcıya mesaj at", language)}</Text>
-            </Pressable>
-          </Link>
-        </View>
-      ) : null}
-
       <View style={{ alignSelf: "flex-start" }}>{PeriodChips}</View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {isSeller ? (
-          <>
-            <MiniStat icon="cash-register" tint={colors.successSoft} color={colors.success} label={`${translateCopy("Ciro", language)} · ${periodLabel}`} value={sumGrouped(periodCounted, (t) => t.amount)} />
-            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Şu an ödenecek", language)} value={pendingLabel} />
-            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={`${translateCopy("Ödenen", language)} · ${periodLabel}`} value={sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission)} />
-          </>
-        ) : (
-          <>
-            <MiniStat icon="cash-multiple" tint={colors.successSoft} color={colors.success} label={`${translateCopy("Kazanç", language)} · ${periodLabel}`} value={sumGrouped(periodCounted, (t) => t.commission)} />
-            <MiniStat icon="clock-outline" tint={colors.goldSoft} color={colors.gold} label={translateCopy("Şu an açık", language)} value={pendingLabel} />
-            <MiniStat icon="check-decagram-outline" tint={colors.primarySoft} color={colors.primaryDark} label={`${translateCopy("Tahsil edilen", language)} · ${periodLabel}`} value={sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission)} />
-          </>
-        )}
+      {/* 2×2 ince şerit (eski: lacivert dev kart + etiketi kesilen 3 simgeli kutu). */}
+      <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", overflow: "hidden" }}>
+        {(isSeller
+          ? [
+              { label: translateCopy("Ciro", language), value: sumGrouped(periodCounted, (t) => t.amount), hint: periodLabel },
+              { label: translateCopy("Ödenecek", language), value: pendingLabel, hint: translateCopy("Şu an açık", language), warn: true },
+              { label: translateCopy("Ortağa komisyon", language), value: sumGrouped(periodCounted, (t) => t.commission), hint: periodLabel },
+              { label: translateCopy("Ödenen", language), value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), hint: periodLabel }
+            ]
+          : [
+              { label: translateCopy("Kazanç", language), value: sumGrouped(periodCounted, (t) => t.commission), hint: periodLabel },
+              { label: translateCopy("Tahsil edilecek", language), value: pendingLabel, hint: translateCopy("Şu an açık", language), warn: true },
+              { label: translateCopy("Tahsil edilen", language), value: sumGrouped(periodCounted.filter((t) => t.status === "paid"), (t) => t.commission), hint: periodLabel },
+              { label: translateCopy("Satış", language), value: String(periodCounted.length), hint: periodLabel }
+            ]
+        ).map((st, idx) => (
+          <View key={st.label} style={{ borderColor: colors.line, borderLeftWidth: idx % 2 ? 1 : 0, borderTopWidth: idx > 1 ? 1 : 0, flexDirection: "row", width: "50%" }}>
+            <StripStat label={st.label} value={st.value} hint={st.hint} warn={st.warn && st.value !== money(0)} />
+          </View>
+        ))}
       </View>
 
       {/* Kazanç grafiği (kompakt, mobil — masaüstü paritesi). */}
@@ -446,70 +429,52 @@ function EarningsScreenInner() {
       ) : null}
       {txns.length > 0 && periodTxns.length === 0 ? <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", paddingVertical: 18, textAlign: "center" }}>{translateCopy("Bu dönemde hareket yok. Farklı bir dönem seç.", language)}</Text> : null}
       {txns.length === 0 ? <EmptyState title={translateCopy(isSeller ? "Henüz satış yok" : "Henüz kazanç yok", language)} body={translateCopy(isSeller ? "İlanlarından satış yapıldıkça (ortak veya doğrudan) burada listelenecek." : "Ortak satış yaptıkça komisyonların burada görünecek.", language)} mascot="idea" /> : null}
-      {periodTxns.map((t) => {
-        const meta = STATUS_META[t.status];
-        return (
-          <Card key={t.id}>
-            <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
-              {t.image ? <Image source={{ uri: t.image }} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 8, height: 42, width: 42 }} /> : <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, height: 42, justifyContent: "center", width: 42 }}><MaterialCommunityIcons name="tag-outline" size={20} color={colors.primaryDark} /></View>}
-              <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{t.title}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{t.date}</Text>
-              </View>
-              <View style={{ alignItems: "flex-end", gap: 4 }}>
-                <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{moneyIn(isSeller ? t.amount : t.commission, t.currency)}</Text>
-                {isSeller ? <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{translateCopy("ortağa", language)} {moneyIn(t.commission, t.currency)}</Text> : null}
-                <View style={{ backgroundColor: meta.tint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: meta.color, fontSize: 10.5, fontWeight: "900" }}>{translateCopy(meta.label, language)}</Text></View>
-              </View>
-            </View>
-
-            {t.status === "disputed" && t.disputeReason ? (
-              <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "700", marginTop: 8 }}>{translateCopy("Anlaşmazlık gerekçesi", language)}: {t.disputeReason}</Text>
-            ) : null}
-            {/* ÖDEME MUTABAKATI KAZANÇ SAYFASINDA DA (yalnız ORTAK görünümü): satıcı "ödedim"
-                dedikten sonra (seller_paid) ortağın "Ödemeyi Aldım" onayı komisyonu 'paid' yapar. */}
-            {!isSeller && (t.status === "seller_paid" || t.status === "disputed") ? (
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <PrimaryButton tone="soft" onPress={() => confirmReceived(t)}>
-                    {t.status === "disputed" ? translateCopy("Çözüldü · Aldım", language) : translateCopy("Ödemeyi Aldım", language)}
-                  </PrimaryButton>
+      {periodTxns.length > 0 ? (
+        <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, overflow: "hidden" }}>
+          {periodTxns.map((t, idx) => {
+            const meta = STATUS_META[t.status];
+            return (
+              <View key={t.id} style={{ borderColor: colors.line, borderTopWidth: idx ? 1 : 0, gap: 8, paddingHorizontal: 12, paddingVertical: 11 }}>
+                <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+                  {t.image ? <Image source={{ uri: t.image }} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 8, height: 40, width: 40 }} /> : <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 8, height: 40, justifyContent: "center", width: 40 }}><MaterialCommunityIcons name="tag-outline" size={18} color={colors.primaryDark} /></View>}
+                  <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800" }}>{t.title}</Text>
+                    <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                      <View style={{ backgroundColor: meta.tint, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}><Text style={{ color: meta.color, fontSize: 11, fontWeight: "800" }}>{translateCopy(meta.label, language)}</Text></View>
+                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{t.date}</Text>
+                    </View>
+                  </View>
+                  <View style={{ alignItems: "flex-end", gap: 2 }}>
+                    <Text style={{ color: colors.ink, fontSize: 14.5, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{moneyIn(isSeller ? t.amount : t.commission, t.currency)}</Text>
+                    {isSeller ? <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{translateCopy("ortağa", language)} {moneyIn(t.commission, t.currency)}</Text> : null}
+                  </View>
                 </View>
-                {t.status !== "disputed" ? (
-                  <View style={{ flex: 1 }}>
-                    <PrimaryButton tone="secondary" onPress={() => setDisputeSaleId(t.id)}>
-                      {translateCopy("Sorun bildir", language)}
-                    </PrimaryButton>
+                {t.status === "disputed" && t.disputeReason ? (
+                  <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "700" }}>{translateCopy("Anlaşmazlık gerekçesi", language)}: {t.disputeReason}</Text>
+                ) : null}
+                {/* ÖDEME MUTABAKATI (yalnız ORTAK): satıcı "ödedim" dedikten sonra ortağın onayı komisyonu kapatır. */}
+                {!isSeller && (t.status === "seller_paid" || t.status === "disputed") ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    <SmallButton primary icon="check-circle-outline" label={t.status === "disputed" ? "Çözüldü · aldım" : "Ödemeyi aldım"} onPress={() => confirmReceived(t)} />
+                    {t.status !== "disputed" ? <SmallButton icon="alert-outline" label="Sorun bildir" onPress={() => setDisputeSaleId(t.id)} /> : null}
                   </View>
                 ) : null}
               </View>
-            ) : null}
-          </Card>
-        );
-      })}
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Komisyon nasıl alınır/ödenir bilgisi (masaüstü paritesi — para tutulmaz onboarding). */}
-      <View style={{ backgroundColor: colors.infoSoft, borderColor: colors.info, borderRadius: 14, borderWidth: 1, gap: 6, padding: 14 }}>
+      <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, gap: 6, padding: 14 }}>
         <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-          <MaterialCommunityIcons name="information-outline" size={18} color={colors.info} />
+          <MaterialCommunityIcons name="information-outline" size={18} color={colors.primaryDark} />
           <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy(isSeller ? "Komisyon nasıl ödenir?" : "Komisyon nasıl alınır?", language)}</Text>
         </View>
         <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 18 }}>{translateCopy(isSeller ? "OrtakSat para tutmaz. Ortağının komisyonunu anlaştığınız kanaldan (havale/EFT, elden) doğrudan sen ödersin; ödeyince satışı “Ödendi” işaretle." : "OrtakSat para tutmaz. Komisyonunu satıcı anlaştığınız kanaldan (havale/EFT, elden) doğrudan sana öder; aldığında satışı “Ödendi” işaretle.", language)}</Text>
       </View>
       {disputeModal}
     </ScrollView>
-  );
-}
-
-function MiniStat({ label, value, icon, tint, color }: { label: string; value: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; tint: string; color: string }) {
-  return (
-    <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flex: 1, gap: 7, minWidth: 0, padding: 11 }}>
-      <View style={{ alignItems: "center", backgroundColor: tint, borderRadius: 9, height: 32, justifyContent: "center", width: 32 }}>
-        <MaterialCommunityIcons name={icon} size={17} color={color} />
-      </View>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>{value}</Text>
-      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10.5, fontWeight: "800" }}>{label}</Text>
-    </View>
   );
 }
 

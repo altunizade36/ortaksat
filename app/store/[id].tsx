@@ -231,7 +231,7 @@ function StoreScreenLegacy() {
   const reviewCount = reviewSummary.count;
   // Yorumlar yüklenene kadar profildeki puan gösterilir (titreme olmasın); yüklendikten sonra yorum yoksa puan YOK ("—").
   const ratingValue = reviewStats.count ? reviewStats.average : !reviewsLoaded && (seller?.rating ?? 0) > 0 ? Number(seller?.rating) : null;
-  const ratingText = ratingValue == null ? "—" : ratingValue.toFixed(1);
+  const ratingText = ratingValue == null ? translateCopy("Yeni", language) : ratingValue.toFixed(1);
 
   async function refresh() {
     setRefreshing(true);
@@ -359,8 +359,8 @@ function StoreScreenLegacy() {
     // Ürünler sekmesi TAM GENİŞLİK (sidebar gizli) → Trendyol yoğunluğu 4-5 sütun, kart ~215px.
     const deskGridCardWidth = responsiveGrid({ available: Math.min(width, 1280) - 40, gap: 14, minCardWidth: 208, maxColumns: 5 }).cardWidth;
     const tabs: Array<{ key: ProfileTab; label: string; count?: number }> = [
+      { key: "listings", label: translateCopy("İlanlar", language), count: activeListings.length },
       { key: "about", label: translateCopy("Hakkında", language) },
-      { key: "listings", label: translateCopy("İlanları", language), count: activeListings.length },
       { key: "partnerships", label: translateCopy("Ortaklıkları", language), count: sellerPartnerships.length },
       { key: "policies", label: translateCopy("Politikalar", language) },
       { key: "reviews", label: translateCopy("Yorumlar", language), count: reviewCount },
@@ -397,9 +397,15 @@ function StoreScreenLegacy() {
                 <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600", lineHeight: 19, maxWidth: 560 }}>{seller.bio || translateCopy("OrtakSat'ta güvenilir satıcı.", language)}</Text>
                 <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 2 }}>
                   <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
-                    <MaterialCommunityIcons name="star" size={15} color={colors.gold} />
-                    <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{ratingText}</Text>
-                    <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>({reviewCount} {translateCopy("yorum", language)})</Text>
+                    <MaterialCommunityIcons name={reviewCount > 0 ? "star" : "star-outline"} size={15} color={reviewCount > 0 ? colors.gold : colors.muted} />
+                    {reviewCount > 0 ? (
+                      <>
+                        <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{ratingText}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600" }}>({reviewCount} {translateCopy("yorum", language)})</Text>
+                      </>
+                    ) : (
+                      <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "700" }}>{translateCopy("Henüz yorum yok", language)}</Text>
+                    )}
                   </View>
                   <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
                     <MaterialCommunityIcons name="cart-check" size={15} color={colors.muted} />
@@ -466,7 +472,7 @@ function StoreScreenLegacy() {
               <DeskProfileStat value={`${seller.successfulSales}`} label={translateCopy("Satış", language)} />
               <DeskProfileStat value={`${activeListings.length}`} label={translateCopy("Aktif ilan", language)} />
               <DeskProfileStat value={`${sellerPartnerships.length}`} label={translateCopy("Ortaklık", language)} />
-              <DeskProfileStat value={trust?.seller.score == null ? "Henüz yok" : `%${trust.seller.score}`} label={translateCopy("Satıcı güveni", language)} last />
+              <DeskProfileStat value={trust?.seller.score == null ? translateCopy("Yeni", language) : `%${trust.seller.score}`} label={translateCopy("Satıcı güveni", language)} last />
             </View>
           </View>
 
@@ -699,7 +705,7 @@ function StoreScreenLegacy() {
   // (Ürünler / Hakkında / Yorumlar / Politikalar) + mağaza-içi arama ve açılır sıralama. Eskiden her bölüm alt
   // alta diziliyordu: ürünlere ulaşmak için ~2 ekran kaydırmak ve üç sıra çip geçmek gerekiyordu.
   const mobileTabs: Array<{ key: MobileTab; label: string; count?: number }> = [
-    { key: "listings", label: translateCopy("Ürünler", language), count: activeListings.length },
+    { key: "listings", label: translateCopy("İlanlar", language), count: activeListings.length },
     { key: "about", label: translateCopy("Hakkında", language) },
     { key: "reviews", label: translateCopy("Yorumlar", language), count: reviewCount },
     { key: "policies", label: translateCopy("Politikalar", language) }
@@ -777,14 +783,13 @@ function StoreScreenLegacy() {
 
           {isOwnStore ? (
             <View style={{ gap: 8 }}>
+              {/* Tek sıra: iki yazılı eylem + düzenle/paylaş simgeleri (eskiden 2 büyük + 3 karo düğme, iki sıra). Mağaza
+                  sırası ürün listesinin üstündeki "Sırayı düzenle" bağlantısında. */}
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <View style={{ flex: 1 }}><PrimaryButton href="/create" icon="plus">{translateCopy("Yeni ilan", language)}</PrimaryButton></View>
-                <View style={{ flex: 1 }}><PrimaryButton href="/(tabs)/seller" tone="secondary" icon="storefront-outline">{translateCopy("Satıcı paneli", language)}</PrimaryButton></View>
-              </View>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <IconAction href="/magaza-sirasi" icon="swap-vertical" label={translateCopy("Mağaza sırası", language)} />
-                <IconAction href="/profile-edit" icon="image-edit-outline" label={translateCopy("Profil & kapak", language)} />
-                <IconAction onPress={() => void shareStore()} icon="share-variant-outline" label={translateCopy("Paylaş", language)} />
+                <View style={{ flex: 1 }}><PrimaryButton href="/create" icon="plus">{translateCopy("İlan ver", language)}</PrimaryButton></View>
+                <View style={{ flex: 1 }}><PrimaryButton href="/(tabs)/seller" tone="secondary" icon="format-list-bulleted">{translateCopy("İlanlarım", language)}</PrimaryButton></View>
+                <Link href="/profile-edit" asChild><Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Profili ve kapağı düzenle", language)} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 12, borderWidth: 1, justifyContent: "center", minHeight: 46, width: 46 }}><MaterialCommunityIcons name="pencil-outline" size={19} color={colors.primaryDark} /></Pressable></Link>
+                <Pressable onPress={() => void shareStore()} accessibilityRole="button" accessibilityLabel={translateCopy("Mağazayı paylaş", language)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : "transparent", borderColor: colors.line, borderRadius: 12, borderWidth: 1, justifyContent: "center", minHeight: 46, width: 46 })}><MaterialCommunityIcons name="share-variant-outline" size={19} color={colors.primaryDark} /></Pressable>
               </View>
             </View>
           ) : (
@@ -992,16 +997,6 @@ function SquareAction({ icon, label, onPress, active }: { icon: keyof typeof Mat
 }
 
 /** Mağaza sahibinin kısa yolları (ikon + kısa etiket). Bağlantı varsa router ile gider. */
-function IconAction({ icon, label, href, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; href?: string; onPress?: () => void }) {
-  const router = useRouter();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { if (onPress) onPress(); else if (href) router.push(href as never); }} style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 12, borderWidth: 1, flex: 1, gap: 4, justifyContent: "center", minHeight: 58, minWidth: 0, opacity: pressed ? 0.7 : 1, paddingHorizontal: 4 })}>
-      <MaterialCommunityIcons name={icon} size={19} color={colors.primaryDark} />
-      <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 11.5, fontWeight: "800" }}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function StoreSearchBox({ value, onChange, language, width }: { value: string; onChange: (v: string) => void; language: "tr" | "en"; width?: number }) {
   return (
     <View style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 42, paddingLeft: 13, paddingRight: 6, width }}>
@@ -1058,7 +1053,7 @@ function StoreResultLine({ count, query, onClear, isOwnStore, language }: { coun
   return (
     <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
       <Text style={{ color: colors.muted, flex: 1, fontSize: 13, fontWeight: "800" }}>
-        {query.trim() ? `"${query.trim()}" — ${count} ${translateCopy("ürün", language)}` : `${count} ${translateCopy("ürün", language)}`}
+        {query.trim() ? `"${query.trim()}" — ${count} ${translateCopy("ilan", language)}` : `${count} ${translateCopy("ilan", language)}`}
       </Text>
       {query.trim() ? (
         <Pressable onPress={onClear} accessibilityRole="button"><Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Temizle", language)}</Text></Pressable>

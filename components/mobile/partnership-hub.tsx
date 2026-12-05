@@ -10,7 +10,9 @@ import { isMobileApp } from "@/lib/mobile-app";
 import { WebFooter } from "@/components/web-landing";
 import { MobileEarnings } from "./earnings";
 import { potentialCommission } from "@/lib/mobile-listing";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import * as Clipboard from "expo-clipboard";
+import { loadClickCounts } from "@/lib/live-service";
 import {
   Modal,
   Pressable,
@@ -102,7 +104,9 @@ export function MobilePartnershipHub() {
   const [tab, setTab] = useState(
       ["requests", "pending"].includes(params.tab || "")
         ? "Talepler"
-        : ["active", "links"].includes(params.tab || "") // "links" = Paylaşım bağlantılarım: bağlantılar ortaklık kartlarındadır
+        : params.tab === "links" && !params.listingId // Paylaşım bağlantılarım: ayrı görünüm (eskiden Ortaklıklarım açılıyordu)
+          ? "Bağlantılar"
+          : params.tab === "active"
           ? "Ortaklıklarım"
           : params.tab === "earnings"
             ? "Kazançlar"
@@ -137,7 +141,9 @@ export function MobilePartnershipHub() {
     setTab(
       ["requests", "pending"].includes(params.tab || "")
         ? "Talepler"
-        : ["active", "links"].includes(params.tab || "") // "links" = Paylaşım bağlantılarım: bağlantılar ortaklık kartlarındadır
+        : params.tab === "links" && !params.listingId // Paylaşım bağlantılarım: ayrı görünüm (eskiden Ortaklıklarım açılıyordu)
+          ? "Bağlantılar"
+          : params.tab === "active"
           ? "Ortaklıklarım"
           : params.tab === "earnings"
             ? "Kazançlar"
@@ -373,6 +379,8 @@ export function MobilePartnershipHub() {
     if (sent) setAnnounceText("");
     showToast(sent ? `Duyuru ${sent} ortağa gönderildi.` : "Duyuru gönderilemedi. Tekrar dene.");
   }
+  // Geniş ekranda (tablet / masaüstü web) kartlar iki sütun: tek sütunda ekran boyu "Paylaş" düğmesi çıkıyordu.
+  const twoCol = tablet || desktop;
   function pCard(p: Partnership) {
     const l = listings.get(p.listingId),
       other = store.findUser(asOwner ? p.partnerId : l?.ownerId || ""),
@@ -381,7 +389,7 @@ export function MobilePartnershipHub() {
       // Tek birleşik aşama: ortaklık + müşteri kayıtları + satışlardan (Kabul Edildi, Müşteri Bulundu, Satıldı…).
       stage = partnershipStage(p, store.leads, store.sales);
     return (
-      <MobileCard key={p.id}>
+      <MobileCard key={p.id} style={twoCol ? { width: "49.3%", marginBottom: 0 } : undefined}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Ortaklık detayı: ${l ? displayListingTitle(l.title) : "ilan"}`}
@@ -551,10 +559,32 @@ export function MobilePartnershipHub() {
           ? "requests"
           : label === "Ortaklıklarım"
             ? "active"
+            : label === "Bağlantılar"
+            ? "links"
             : label === "Kazançlar"
               ? "earnings"
               : "discover",
     });
+  }
+  // "Bağlantılar" yalnız ortak tarafında anlamlı (satıcının ilan-yönetimi modunda gizli).
+  const hubTabs = ownerMode ? ["Keşfet", "Talepler", "Ortaklıklarım", "Kazançlar"] : ["Keşfet", "Talepler", "Ortaklıklarım", "Bağlantılar", "Kazançlar"];
+  // PAYLAŞIM BAĞLANTILARI: tıklanma sayısı yalnız bu sekmede, yalnız kendi aktif ortaklıkların için okunur.
+  const linkRows = my.filter((p) => p.status === "active");
+  const linkIdsKey = linkRows.map((p) => p.id).sort().join(",");
+  const [linkClicks, setLinkClicks] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (tab !== "Bağlantılar" || !linkIdsKey) return;
+    let alive = true;
+    void loadClickCounts(linkIdsKey.split(",")).then((counts) => { if (alive) setLinkClicks(counts); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [tab, linkIdsKey]);
+  async function copyLink(url: string) {
+    try {
+      await Clipboard.setStringAsync(url);
+      showToast("Bağlantı kopyalandı.");
+    } catch {
+      showToast("Kopyalanamadı. Bağlantıyı uzun basarak seç.");
+    }
   }
   async function refresh() {
     if (refreshing) return;
@@ -613,7 +643,9 @@ export function MobilePartnershipHub() {
                   ? "Ortaklık talepleri"
                   : tab === "Kazançlar"
                     ? "Kazançlarım"
-                    : "Ortaklıklarım"
+                    : tab === "Bağlantılar"
+                      ? "Paylaşım bağlantılarım"
+                      : "Ortaklıklarım"
               : "Ortaklık fırsatları"
       }
       back={ownerMode}
@@ -636,7 +668,7 @@ export function MobilePartnershipHub() {
           accessibilityRole="tablist"
           style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}
         >
-          {["Keşfet", "Talepler", "Ortaklıklarım", "Kazançlar"].map((label) => (
+          {hubTabs.map((label) => (
             <Pressable
               key={label}
               accessibilityRole="tab"
@@ -661,6 +693,8 @@ export function MobilePartnershipHub() {
               >
                 {label === "Keşfet"
                   ? "Fırsatları keşfet"
+                  : label === "Bağlantılar"
+                    ? "Bağlantılarım"
                   : label === "Kazançlar"
                     ? "Kazançlarım"
                     : ownerMode && label === "Ortaklıklarım"
@@ -676,7 +710,7 @@ export function MobilePartnershipHub() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
           >
-            {["Keşfet", "Talepler", "Ortaklıklarım", "Kazançlar"].map(
+            {hubTabs.map(
               (label) => (
                 <MobileChip
                   key={label}
@@ -1341,7 +1375,7 @@ export function MobilePartnershipHub() {
               <View
                 key={label}
                 accessibilityLabel={`${label}: ${value}`}
-                style={{ width: "50%", gap: 2, paddingHorizontal: 14, paddingVertical: 10, borderLeftWidth: index % 2 ? 1 : 0, borderTopWidth: index > 1 ? 1 : 0, borderColor: mobile.line }}
+                style={{ width: twoCol ? "25%" : "50%", gap: 2, paddingHorizontal: 14, paddingVertical: 10, borderLeftWidth: twoCol ? (index ? 1 : 0) : index % 2 ? 1 : 0, borderTopWidth: !twoCol && index > 1 ? 1 : 0, borderColor: mobile.line }}
               >
                 <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12, fontWeight: "600" }}>
                   {label}
@@ -1432,7 +1466,15 @@ export function MobilePartnershipHub() {
                         {sale.createdAt ? new Date(sale.createdAt).toLocaleDateString("tr-TR") : ""} · komisyon {moneyIn(sale.commissionAmount || 0, saleListing?.currency || "TRY")}
                       </Text>
                     </View>
-                    <Text style={{ color: mobile.teal, fontSize: 11, fontWeight: "700" }}>{saleStatusLabels[sale.status]}</Text>
+                    {(() => {
+                      const tone = sale.status === "paid" ? { fg: "#0F7A3D", bg: "#E7F6EC" } : sale.status === "disputed" ? { fg: "#B42318", bg: "#FDECEA" } : sale.status === "seller_paid" ? { fg: "#1D4ED8", bg: "#E8EFFE" } : { fg: "#B54708", bg: "#FEF3E2" };
+                      return (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: tone.bg, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone.fg }} />
+                          <Text style={{ color: tone.fg, fontSize: 11, fontWeight: "800" }}>{saleStatusLabels[sale.status]}</Text>
+                        </View>
+                      );
+                    })()}
                   </View>
                 );
               })}
@@ -1461,7 +1503,11 @@ export function MobilePartnershipHub() {
               )}
             </HorizontalScroll>
           )}
-          {partnershipRows.map(pCard)}
+          {twoCol ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 }}>{partnershipRows.map(pCard)}</View>
+          ) : (
+            partnershipRows.map(pCard)
+          )}
           {!partnershipRows.length &&
             (asOwner ? (
               <MobileCard>
@@ -1520,6 +1566,77 @@ export function MobilePartnershipHub() {
           )}
         </>
       )}
+      {tab === "Bağlantılar" && (() => {
+        const vitrinUrl = `https://www.ortaksat.com/ortak/${store.currentUser.id}`;
+        const linkAction = (icon: React.ComponentProps<typeof Icon>["name"], label: string, onPress: () => void) => (
+          <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? "#EEF3FB" : "#FFFFFF", borderColor: mobile.line, borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: isMobileApp ? 38 : 34, paddingHorizontal: 10 })}>
+            <Icon name={icon} size={15} color={mobile.teal} />
+            <Text style={{ color: mobile.ink, fontSize: 12.5, fontWeight: "700" }}>{label}</Text>
+          </Pressable>
+        );
+        return (
+          <View style={{ gap: 12 }}>
+            {/* VİTRİN: önerdiği tüm ilanlar tek sayfada — en çok paylaşılacak bağlantı. */}
+            <View style={{ backgroundColor: "#FFFFFF", borderColor: mobile.line, borderRadius: 13, borderWidth: 1, gap: 10, padding: 14 }}>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+                <View style={{ alignItems: "center", backgroundColor: mobile.tealSoft, borderRadius: 10, height: 38, justifyContent: "center", width: 38 }}>
+                  <Icon name="storefront-outline" size={20} color={mobile.teal} />
+                </View>
+                <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                  <Text style={{ color: mobile.ink, fontSize: 14, fontWeight: "800" }}>Vitrin bağlantın</Text>
+                  <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12 }}>{vitrinUrl.replace("https://www.", "")}</Text>
+                </View>
+              </View>
+              <Text style={{ color: mobile.muted, fontSize: 12, lineHeight: 17 }}>Önerdiğin tüm ilanlar tek sayfada. Biyografine ya da gruplarına bu bağlantıyı koy.</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {linkAction("content-copy", "Kopyala", () => void copyLink(vitrinUrl))}
+                {linkAction("share-variant-outline", "Paylaş", () => void shareOrCopy({ title: "OrtakSat vitrinim", url: vitrinUrl }).then((r) => { if (r === "copied") showToast("Bağlantı kopyalandı."); }))}
+                {linkAction("open-in-new", "Aç", () => router.push(`/ortak/${store.currentUser.id}` as never))}
+              </View>
+            </View>
+            <Text style={{ color: mobile.ink, fontSize: 14, fontWeight: "800" }}>İlan bağlantıların <Text style={{ color: mobile.muted, fontWeight: "600" }}>· {linkRows.length}</Text></Text>
+            {linkRows.length === 0 ? (
+              <MobileCard>
+                <Text style={ms.section}>Henüz paylaşacağın ilan yok</Text>
+                <Text style={ms.muted}>Bir ilana ortak olduğunda, o ilanın paylaşım bağlantısı burada görünür.</Text>
+                <MobileButton onPress={() => goTab("Keşfet")}>Fırsatları keşfet</MobileButton>
+              </MobileCard>
+            ) : (
+              <View style={{ backgroundColor: "#FFFFFF", borderColor: mobile.line, borderRadius: 13, borderWidth: 1, overflow: "hidden" }}>
+                {linkRows.map((p, i) => {
+                  const l = listings.get(p.listingId);
+                  if (!l) return null;
+                  const url = `https://www.ortaksat.com/ilan/${l.id}`;
+                  const clicks = linkClicks[p.id] ?? 0;
+                  const leads = store.leads.filter((ld) => ld.partnershipId === p.id).length;
+                  return (
+                    <View key={p.id} style={{ borderColor: mobile.line, borderTopWidth: i ? 1 : 0, gap: 9, padding: 12 }}>
+                      <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+                        <SafeRemoteImage uri={l.imageUrl || l.image} style={{ borderRadius: 8, height: 44, width: 44 }} />
+                        <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                          <Text numberOfLines={1} style={{ color: mobile.ink, fontSize: 13.5, fontWeight: "700" }}>{displayListingTitle(l.title)}</Text>
+                          <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12 }}>{url.replace("https://www.", "")}</Text>
+                        </View>
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text style={{ color: mobile.ink, fontSize: 15, fontWeight: "800" }}>{clicks}</Text>
+                          <Text style={{ color: mobile.muted, fontSize: 11 }}>tıklanma</Text>
+                        </View>
+                      </View>
+                      <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        {linkAction("content-copy", "Kopyala", () => void copyLink(url))}
+                        {linkAction("share-variant-outline", "Paylaş", () => share(l))}
+                        {linkAction("whatsapp", "WhatsApp", () => shareWhatsapp(l))}
+                        {leads > 0 ? <Text style={{ color: mobile.muted, fontSize: 12, marginLeft: "auto" }}>{leads} talep getirdi</Text> : null}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            <Text style={{ color: mobile.muted, fontSize: 11.5, lineHeight: 16 }}>Paylaşımlarına “#Reklam” ve satıcının adı otomatik eklenir (yasal zorunluluk). Tıklanma sayısını yalnız sen görürsün.</Text>
+          </View>
+        );
+      })()}
       {tab === "Kazançlar" && <MobileEarnings />}
       {tab !== "Keşfet" && (
         <View style={{ marginTop: 14 }}>

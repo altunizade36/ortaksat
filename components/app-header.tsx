@@ -337,7 +337,7 @@ function AccountMenu() {
       items: [
         { icon: "view-list-outline", label: "İlanlarım", href: "/seller" },
         { icon: "storefront-outline", label: "Mağazam", href: { pathname: "/store/[id]", params: { id: currentUser.id } } as unknown as Href },
-        { icon: "handshake-outline", label: "Ortak Satışlarım", href: "/partner" },
+        { icon: "handshake-outline", label: "Ortak Satışlarım", href: { pathname: "/partner", params: { tab: "active" } } as unknown as Href },
         { icon: "cash-multiple", label: "Kazançlarım", href: "/earnings" },
         { icon: "link-variant", label: "Paylaşım Bağlantılarım", href: { pathname: "/partner", params: { tab: "links" } } as unknown as Href }
       ]
