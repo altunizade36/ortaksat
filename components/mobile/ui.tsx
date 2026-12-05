@@ -97,7 +97,7 @@ export function MobileButton({ children, onPress, icon, secondary, disabled, sty
   </Pressable>;
 }
 
-export function MobileCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) { return <View style={[ms.card, style]}>{children}</View>; }
+export function MobileCard({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) { return <View testID={testID} style={[ms.card, style]}>{children}</View>; }
 export function SectionLabel({ children, icon }: { children: string; icon?: MobileIcon }) { return <View style={{ flexDirection: "row", gap: 7, alignItems: "center", marginBottom: 10 }}>{icon && <Icon name={icon} size={22} color={mobile.ink} />}<Text style={ms.section}>{children}</Text></View>; }
 export function MobileField({ label, value, onChange, placeholder, multiline, numeric, required, maxLength }: { label?: string; value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; numeric?: boolean; required?: boolean; maxLength?: number }) {
   return <View style={{ gap: 5, flex: 1 }}>

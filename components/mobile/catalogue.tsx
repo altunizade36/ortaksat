@@ -1,4 +1,5 @@
 import { listingCommissionDisplay, listingPhotos } from "@/lib/mobile-listing";
+import { FavoriteHeart } from "@/components/favorite-heart";
 import { HorizontalScroll } from "@/components/horizontal-scroll";
 import { displayListingTitle } from "@/lib/listing-title";
 import { clearMobileFilters, mobileFilterCount, filterMobileListings as filtered, mobileFilterError, type MobileFilters as Filters } from "@/lib/mobile-filters";
@@ -232,7 +233,7 @@ export const MobileRowListing = memo(function MobileRowListing({ listing: l, wid
       <View style={s.listingImage} onLayout={(event) => setImageWidth(Math.round(event.nativeEvent.layout.width))}><SafeRemoteImage uri={l.imageUrl || l.image} fallbackUri={l.fallbackCategoryImage} accessibilityLabel={displayListingTitle(l.title)} style={{ width: "100%", height: "100%" }} />{l.partnershipMode !== "none" && <View style={s.commission}><Icon name="account-group" size={13} color="white" /><Text numberOfLines={1} style={s.commissionText}>{commissionLabel}</Text></View>}<View style={s.imageCount}><Icon name="image" size={9} color="white" /><Text style={{ color: "white", fontSize: 10 }}>{photoCount ? `1/${photoCount}` : "Fotoğraf yok"}</Text></View></View>
       <View style={{ flex: 1, paddingVertical: 5, gap: 5 }}><Text numberOfLines={2} style={s.listingTitle}>{displayListingTitle(l.title)}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={s.price}>{moneyIn(l.price, l.currency)}</Text><View style={ms.row}><Icon name="map-marker" size={13} color={mobile.muted} /><Text numberOfLines={1} style={[ms.muted, { fontSize: 10, flex: 1 }]}>{l.location}</Text></View><View style={[ms.wrap, { gap: 7 }]}>{details.filter(([, v]) => v != null && v !== "").map(([icon, value]) => <View key={icon} style={{ flexDirection: "row", gap: 4, alignItems: "center" }}><Icon name={icon} size={11} color={mobile.muted} /><Text style={{ fontSize: 10, color: mobile.muted }}>{String(value)}</Text></View>)}</View><Text style={[s.status, l.partnershipMode === "none" && { backgroundColor: "#F2F4F7", color: "#475569" }]}>{l.partnershipMode === "none" ? "Ortaklığa Kapalı" : l.partnershipMode === "invite" ? "Davetle Ortaklık" : "Ortaklığa Açık"}</Text></View>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={isFav ? "Favorilerden çıkar" : "Favorilere ekle"} accessibilityState={{ selected: isFav }} aria-pressed={isFav} onPress={toggle} hitSlop={6} style={s.heart}><Icon name={isFav ? "heart" : "heart-outline"} size={24} color={isFav ? "#FF657C" : "white"} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={isFav ? "Favorilerden çıkar" : "Favorilere ekle"} accessibilityState={{ selected: isFav }} aria-pressed={isFav} onPress={toggle} hitSlop={6} style={[s.heart, isFav && { backgroundColor: "#FFFFFF", borderRadius: 18 }]}><FavoriteHeart active={isFav} size={24} inactiveColor="white" /></Pressable>
   </View>;
 });
 

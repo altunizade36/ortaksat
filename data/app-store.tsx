@@ -2764,6 +2764,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
         haptic.light();
         const existing = favorites.find((item) => item.listingId === listingId && item.userId === currentUser.id);
         if (existing) {
+          showToast("Favorilerden çıkarıldı", "info");
           setFavorites((items) => items.filter((item) => item.id !== existing.id));
           setListings((items) =>
             items.map((listing) =>
@@ -2784,6 +2785,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
         const favListing = listings.find((l) => l.id === listingId);
         const savedPrice = favListing?.price;
         setFavorites((items) => [{ id: favoriteId, listingId, userId: currentUser.id, savedPrice, createdAt: new Date().toISOString() }, ...items]);
+        showToast("Favorilere eklendi ❤️");
         // Meta Pixel: favoriye ekleme = ilgi sinyali (AddToWishlist). fbq yoksa no-op.
         metaTrack("AddToWishlist", { content_name: favListing?.title, content_category: favListing?.category, value: favListing?.price || 0, currency: "TRY" });
         setListings((items) =>
@@ -3557,9 +3559,13 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const favToggleRef = useRef<(id: string) => void>(() => {});
   favToggleRef.current = value.toggleFavorite;
   useEffect(() => { registerFavoriteToggle((id) => favToggleRef.current(id)); }, []);
+  // KRİTİK: gerçek oturumdaki kullanıcının kimliği (value.currentUser). Eskiden örnek verinin sabit
+  // `currentUserId`'siyle süzülüyordu → canlı hesapların favorileri hiç eşleşmiyor, kartlardaki kalp
+  // favoriye eklense de hep BOŞ kalıyordu (ana sayfa, keşfet, kategori, uygulama kartları).
+  const favoriteOwnerId = value.currentUser.id;
   useEffect(() => {
-    syncFavorites(favorites.filter((f) => f.userId === currentUserId).map((f) => f.listingId));
-  }, [favorites, currentUserId]);
+    syncFavorites(favorites.filter((f) => f.userId === favoriteOwnerId).map((f) => f.listingId));
+  }, [favorites, favoriteOwnerId]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

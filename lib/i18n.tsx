@@ -22,6 +22,7 @@ import { howItWorksDict } from "@/lib/i18n-dict/how-it-works";
 import { marketingDict } from "@/lib/i18n-dict/marketing";
 import { profileDict } from "@/lib/i18n-dict/profile";
 import { socialDict } from "@/lib/i18n-dict/social";
+import { favoritesDict } from "@/lib/i18n-dict/favorites";
 
 export type AppLanguage = "tr" | "en";
 
@@ -1237,6 +1238,7 @@ function baseTrToEnDict(): Record<string, string> { return {
 let _trToEnCopy: Record<string, string> | null = null;
 function trToEnDict(): Record<string, string> {
   return _trToEnCopy ?? (_trToEnCopy = {
+    ...favoritesDict,
     ...baseTrToEnDict(),
     ...howItWorksDict,
     ...homeDict,

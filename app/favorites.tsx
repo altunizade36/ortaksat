@@ -6,10 +6,14 @@ import { RetryNotice } from "@/components/retry-notice";
 import { displayListingTitle } from "@/lib/listing-title";
 import { isMobileApp } from "@/lib/mobile-app";
 import { MobileFavorites } from "@/components/mobile/favorites";
-import { useLocalSearchParams } from "expo-router";
-﻿import { MaterialCommunityIcons } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { FavoritesHubTabs } from "@/components/favorites-hub-tabs";
+import { CollectionManageModal, FavoriteCollectionModal } from "@/components/favorite-collection-modal";
+import { COMPARE_MAX, clearCompare, toggleCompare } from "@/lib/compare";
+import { Alert } from "@/lib/alert";
+import { MaterialCommunityIcons } from "@/components/icons";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 
 import { colors } from "@/components/colors";
 import { AuthRequired } from "@/components/auth-gate";
@@ -33,16 +37,22 @@ function FavoritesScreenInner() {
   const { language } = useLanguage();
   const { width } = useWindowDimensions();
   const isWideWeb = useIsWideWeb();
-  const { currentUser, favorites, findUser, listings, refreshUserData, removeFavorites, setFavoriteCollection, savePreferences } = useStore();
+  const router = useRouter();
+  const { currentUser, favorites, findUser, listings, refreshUserData, removeFavorites, savePreferences } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
   const [query, setQuery] = useState("");
-  const [favTab, setFavTab] = useState<"all" | "open" | "highcomm" | "near" | "recent">("all");
+  const [favTab, setFavTab] = useState<"all" | "open" | "highcomm" | "dropped" | "recent">("all");
   const [sortMode, setSortMode] = useState<"new" | "priceAsc" | "priceDesc" | "commission">("new");
   const [catFilter, setCatFilter] = useState<string | null>(null); // kenar çubuğundaki kategori listesinden
   // KOLEKSİYONLAR (favori-klasör): filtre + atama modalı.
   const [colFilter, setColFilter] = useState<string | null>(null);
-  const [assignFor, setAssignFor] = useState<Listing | null>(null);
-  const [newCol, setNewCol] = useState("");
+  const [assignTargets, setAssignTargets] = useState<Listing[]>([]);
+  const [manageCol, setManageCol] = useState<string | null>(null);
+  // TOPLU SEÇİM (Sahibinden "seçilenleri sil" paritesi): kaldır / koleksiyona taşı / karşılaştır.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelected = (id: string) => setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const exitSelecting = () => { setSelecting(false); setSelected(new Set()); };
   // Sanallaştırma penceresi: uzun favori listelerinde ilk PAGE kadar render edilir; native'de
   // tüm kartların birden basılmasını önler (web'de data-vcard zaten off-screen paint'i atlar).
   const PAGE = 24;
@@ -65,8 +75,6 @@ function FavoritesScreenInner() {
     void savePreferences({ [`notify_price_drop_skip:${id}`]: !turnOn }).then((ok) => showToast(ok ? translateCopy(turnOn ? "Fiyat düşünce haber vereceğiz" : "Bu ilan için fiyat alarmı kapatıldı", language) : translateCopy("Tercih kaydedilemedi", language)));
   };
   const collections = Array.from(new Set(myFavs.map((f) => f.collection).filter((c): c is string => Boolean(c))));
-  // Öneri emojili koleksiyon şablonları (yeni koleksiyon oluştururken tek-dokunuş).
-  const COLLECTION_SUGGESTIONS = ["🚗 Araçlar", "🏠 Emlak", "📱 Elektronik", "🐎 Hayvanlar", "🛋️ Ev & Yaşam", "🎯 Fırsatlar"];
 
   // Bellek penceresi (MP_MAX=600) dışında kalan favori ilanları sunucudan getir → favori
   // sessizce kaybolmaz. Yüklü listelerde bulunanlar için sunucuya gidilmez.
@@ -139,13 +147,15 @@ function FavoritesScreenInner() {
     if (pct < 1) return undefined;
     return { text: `%${pct}`, down: currentPrice < saved };
   };
-  const droppedCount = favoriteListings.filter((l) => l && (savedPriceById.get(l.id) ?? 0) > l.price).length;
+  const priceDropped = (l: Listing) => (savedPriceById.get(l.id) ?? 0) > l.price;
+  const droppedCount = favoriteListings.filter((l) => l && priceDropped(l)).length;
   // Mobil liste: arama + sekme (favTab) + kategori + sıralama uygulanır (masaüstü
   // paritesi — önceden mobilde yalnız arama vardı).
   const visibleListings = (() => {
     let base = favoriteListings.filter((l): l is Listing => Boolean(l));
     if (tokens.length) base = base.filter((l) => matchesQuery(l, undefined, tokens));
     if (favTab === "open") base = base.filter(isPublicPartnershipListing);
+    else if (favTab === "dropped") base = base.filter(priceDropped);
     else if (favTab === "recent") base = base.filter(recentFavorite);
     else if (favTab === "highcomm") base = base.filter((l) => l.commissionType === "rate" && l.commissionValue >= 15);
     if (catFilter) base = base.filter((l) => l.category === catFilter);
@@ -158,60 +168,80 @@ function FavoritesScreenInner() {
     );
   })();
 
-  // KOLEKSİYONA EKLE modalı (iki düzende de aynı) — kart 📁 butonundan açılır.
+  // KOLEKSİYON pencereleri (iki düzende de aynı) — kart 📁 düğmesi veya toplu seçimden açılır.
   const collectionModal = (
-    <Modal visible={assignFor !== null} transparent animationType="fade" onRequestClose={() => setAssignFor(null)}>
-      <Pressable onPress={() => setAssignFor(null)} style={{ alignItems: "center", backgroundColor: "rgba(16,24,40,0.5)", flex: 1, justifyContent: "center", padding: 20 }}>
-        <Pressable onPress={() => { /* iç dokunuş backdrop'u kapatmasın */ }} style={{ backgroundColor: colors.surface, borderRadius: 18, gap: 12, maxWidth: 380, padding: 18, width: "100%" }}>
-          <View style={{ alignItems: "center", flexDirection: "row", gap: 9 }}>
-            <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 10, height: 36, justifyContent: "center", width: 36 }}>
-              <MaterialCommunityIcons name="folder-plus-outline" size={19} color={colors.primaryDark} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: colors.ink, fontSize: 15.5, fontWeight: "900" }}>{translateCopy("Koleksiyona ekle", language)}</Text>
-              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{assignFor ? displayListingTitle(assignFor.title) : ""}</Text>
-            </View>
-          </View>
-          {collections.length > 0 ? (
-            <View style={{ gap: 6 }}>
-              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Mevcut koleksiyonlar", language)}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {collections.map((c) => {
-                  const on = assignFor ? favColMap.get(assignFor.id) === c : false;
-                  return (
-                    <Pressable key={c} onPress={() => { if (assignFor) setFavoriteCollection(assignFor.id, c); setAssignFor(null); }} style={{ alignItems: "center", backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 11, paddingVertical: 7 }}>
-                      {on ? <MaterialCommunityIcons name="check" size={13} color="#FFFFFF" /> : null}
-                      <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{c}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-          <View style={{ gap: 6 }}>
-            <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Yeni koleksiyon", language)}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {COLLECTION_SUGGESTIONS.map((s) => (
-                <Pressable key={s} onPress={() => setNewCol(s)} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}>
-                  <Text style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}>{s}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <TextInput value={newCol} onChangeText={setNewCol} placeholder={translateCopy("ör. 🚗 Satılacak Araçlar", language)} placeholderTextColor={colors.subtle} maxLength={40} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 11, borderWidth: 1, color: colors.ink, fontSize: 15, minHeight: 46, paddingHorizontal: 12 }} />
-          </View>
-          <Pressable disabled={!newCol.trim()} onPress={() => { if (assignFor && newCol.trim()) setFavoriteCollection(assignFor.id, newCol.trim()); setAssignFor(null); }} style={{ alignItems: "center", backgroundColor: newCol.trim() ? colors.primary : colors.line, borderRadius: 11, flexDirection: "row", gap: 7, justifyContent: "center", paddingVertical: 12 }}>
-            <MaterialCommunityIcons name="folder-plus" size={17} color="#FFFFFF" />
-            <Text style={{ color: "#FFFFFF", fontSize: 13.5, fontWeight: "900" }}>{translateCopy("Oluştur ve ekle", language)}</Text>
-          </Pressable>
-          {assignFor && favColMap.get(assignFor.id) ? (
-            <Pressable onPress={() => { if (assignFor) setFavoriteCollection(assignFor.id, null); setAssignFor(null); }} style={{ alignItems: "center", paddingVertical: 4 }}>
-              <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Koleksiyondan çıkar", language)}</Text>
-            </Pressable>
-          ) : null}
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <>
+      <FavoriteCollectionModal targets={assignTargets} onClose={() => { setAssignTargets([]); if (selecting) exitSelecting(); }} />
+      <CollectionManageModal name={manageCol} listingIds={manageCol ? myFavs.filter((f) => f.collection === manageCol).map((f) => f.listingId) : []} onClose={() => setManageCol(null)} onRenamed={(next) => setColFilter(next)} />
+    </>
   );
+
+  // Toplu işlem çubuğu: görünür listeye göre "tümünü seç".
+  const selectionBar = (visible: Listing[]) => {
+    if (!selecting) return null;
+    const picked = visible.filter((l) => selected.has(l.id));
+    const allOn = visible.length > 0 && picked.length === visible.length;
+    const removeSelected = () => {
+      if (!picked.length) return;
+      Alert.alert(translateCopy("Favorilerden kaldır", language), `${picked.length} ${translateCopy("ilan favorilerinden kaldırılsın mı?", language)}`, [
+        { text: translateCopy("Vazgeç", language), style: "cancel" },
+        { text: translateCopy("Kaldır", language), style: "destructive", onPress: () => { void removeFavorites(picked.map((l) => l.id)).then((ok) => { if (ok) { showToast(`${picked.length} ${translateCopy("ilan favorilerden kaldırıldı", language)}`); exitSelecting(); } }); } }
+      ]);
+    };
+    const compareSelected = () => {
+      if (picked.length < 2) { showToast(translateCopy("Karşılaştırmak için en az 2 ilan seç", language), "info"); return; }
+      clearCompare();
+      picked.slice(0, COMPARE_MAX).forEach((l) => toggleCompare(l.id));
+      if (picked.length > COMPARE_MAX) showToast(`${translateCopy("En fazla", language)} ${COMPARE_MAX} ${translateCopy("ilan karşılaştırılabilir; ilk", language)} ${COMPARE_MAX} ${translateCopy("ilan eklendi", language)}`, "info");
+      exitSelecting();
+      if (Platform.OS !== "web") router.push("/mobile-tools?mode=compare" as never);
+      else showToast(translateCopy("Karşılaştırma hazır — alttaki çubuktan aç", language));
+    };
+    const btn = (icon: keyof typeof MaterialCommunityIcons.glyphMap, label: string, onPress: () => void, opts: { disabled?: boolean; danger?: boolean; testID?: string } = {}) => (
+      <Pressable key={label} testID={opts.testID} accessibilityRole="button" accessibilityLabel={translateCopy(label, language)} accessibilityState={{ disabled: !!opts.disabled }} disabled={opts.disabled} onPress={onPress} style={({ pressed }) => ({ alignItems: "center", backgroundColor: opts.danger ? colors.accentSoft : colors.surface, borderColor: opts.danger ? colors.accent : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, opacity: opts.disabled ? 0.45 : pressed ? 0.75 : 1, paddingHorizontal: 11, paddingVertical: 7 })}>
+        <MaterialCommunityIcons name={icon} size={15} color={opts.danger ? colors.accent : colors.primaryDark} />
+        <Text style={{ color: opts.danger ? colors.accent : colors.ink, fontSize: 12.5, fontWeight: "800" }}>{translateCopy(label, language)}</Text>
+      </Pressable>
+    );
+    return (
+      <View testID="fav-selection-bar" style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: 12, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
+        <Text style={{ color: colors.primaryDark, flexGrow: 1, fontSize: 13.5, fontWeight: "900" }}>{picked.length} {translateCopy("ilan seçildi", language)}</Text>
+        {btn(allOn ? "checkbox-blank-outline" : "checkbox-multiple-marked-outline", allOn ? "Seçimi temizle" : "Tümünü seç", () => setSelected(allOn ? new Set() : new Set(visible.map((l) => l.id))), { testID: "fav-select-all" })}
+        {btn("folder-move-outline", "Koleksiyona taşı", () => setAssignTargets(picked), { disabled: !picked.length })}
+        {btn("compare", "Karşılaştır", compareSelected, { disabled: picked.length < 2 })}
+        {btn("heart-off-outline", "Kaldır", removeSelected, { disabled: !picked.length, danger: true, testID: "fav-remove-selected" })}
+        {btn("close", "Vazgeç", exitSelecting)}
+      </View>
+    );
+  };
+  // Seçim kipinde kartın üstüne dokunma katmanı + onay kutusu (kart bağlantısı açılmaz).
+  const selectable = (listing: Listing, node: ReactNode) => {
+    if (!selecting) return node;
+    const on = selected.has(listing.id);
+    return (
+      <View key={listing.id} style={{ position: "relative" }}>
+        {node}
+        <Pressable testID="fav-select-card" accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={displayListingTitle(listing.title)} onPress={() => toggleSelected(listing.id)} style={{ backgroundColor: on ? "rgba(6,69,201,0.10)" : "rgba(255,255,255,0.01)", borderColor: on ? colors.primary : colors.line, borderRadius: 12, borderWidth: on ? 2 : 1, bottom: 0, left: 0, position: "absolute", right: 0, top: 0 }}>
+          <View style={{ alignItems: "center", backgroundColor: on ? colors.primary : "#FFFFFF", borderColor: on ? colors.primary : colors.subtle, borderRadius: 8, borderWidth: 2, height: 26, justifyContent: "center", left: 8, position: "absolute", top: 8, width: 26 }}>
+            {on ? <MaterialCommunityIcons name="check" size={17} color="#FFFFFF" /> : null}
+          </View>
+        </Pressable>
+      </View>
+    );
+  };
+  const selectToggle = myFavs.length > 0 ? (
+    <Pressable testID="fav-select-toggle" accessibilityRole="button" accessibilityState={{ selected: selecting }} accessibilityLabel={translateCopy(selecting ? "Seçimi bitir" : "Seç ve düzenle", language)} onPress={() => (selecting ? exitSelecting() : setSelecting(true))} style={({ pressed }) => ({ alignItems: "center", backgroundColor: selecting ? colors.primary : colors.surface, borderColor: selecting ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, opacity: pressed ? 0.75 : 1, paddingHorizontal: 12, paddingVertical: 7 })}>
+      <MaterialCommunityIcons name={selecting ? "check" : "checkbox-multiple-marked-outline"} size={14} color={selecting ? "#FFFFFF" : colors.muted} />
+      <Text style={{ color: selecting ? "#FFFFFF" : colors.ink, fontSize: 12, fontWeight: "800" }}>{translateCopy(selecting ? "Bitti" : "Seç", language)}</Text>
+    </Pressable>
+  ) : null;
+  // Seçili koleksiyonu düzenle (yeniden adlandır / sil) düğmesi.
+  const editCollectionChip = colFilter ? (
+    <Pressable testID="fav-collection-edit" accessibilityRole="button" accessibilityLabel={translateCopy("Koleksiyonu düzenle", language)} onPress={() => setManageCol(colFilter)} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 11, paddingVertical: 7 }}>
+      <MaterialCommunityIcons name="pencil-outline" size={13} color={colors.primaryDark} />
+      <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy("Düzenle", language)}</Text>
+    </Pressable>
+  ) : null;
 
   if (isWideWeb) {
     const base = favoriteListings.filter(Boolean) as Listing[];
@@ -219,8 +249,10 @@ function FavoritesScreenInner() {
     const highComm = base.filter((l) => l.commissionType === "rate" && l.commissionValue >= 15);
     const openCount = base.filter(isPublicPartnershipListing).length;
     const recent = base.filter(recentFavorite).sort(newestSaved);
+    const dropped = base.filter(priceDropped);
     let filtered = favTab === "open" ? base.filter(isPublicPartnershipListing)
       : favTab === "highcomm" ? highComm
+      : favTab === "dropped" ? dropped
       : favTab === "recent" ? recent
       : base;
     if (tokens.length) filtered = filtered.filter(l => matchesQuery(l, undefined, tokens));
@@ -240,6 +272,7 @@ function FavoritesScreenInner() {
       { key: "all", label: translateCopy("Tümü", language), count: savedCount },
       { key: "open", label: translateCopy("Ortak satışa açık", language), count: openCount },
       { key: "highcomm", label: translateCopy("Yüksek komisyon (%15+)", language), count: highComm.length },
+      { key: "dropped", label: translateCopy("Fiyatı düşenler", language), count: dropped.length },
       { key: "recent", label: translateCopy("Son eklenenler", language), count: recent.length }
     ];
     // Favori kategorilerinden türetilen dinamik listeler (uydurma sayı yok).
@@ -250,6 +283,7 @@ function FavoritesScreenInner() {
     const lists: Array<{ icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; count: number; active: boolean; onPress: () => void }> = [
       { icon: "check-circle", label: translateCopy("Tüm Favoriler", language), count: savedCount, active: favTab === "all" && !catFilter, onPress: () => { setFavTab("all"); setCatFilter(null); } },
       { icon: "percent", label: translateCopy("Yüksek Komisyon Fırsatları", language), count: highComm.length, active: favTab === "highcomm" && !catFilter, onPress: () => { setFavTab("highcomm"); setCatFilter(null); } },
+      { icon: "tag-arrow-down-outline", label: translateCopy("Fiyatı Düşenler", language), count: dropped.length, active: favTab === "dropped" && !catFilter, onPress: () => { setFavTab("dropped"); setCatFilter(null); } },
       ...topCats.map(([cat, n]) => ({ icon: "tag-outline" as const, label: cat, count: n, active: catFilter === cat, onPress: () => { setCatFilter(catFilter === cat ? null : cat); setFavTab("all"); } }))
     ];
 
@@ -260,6 +294,7 @@ function FavoritesScreenInner() {
           <Text style={{ color: colors.ink, fontSize: 26, fontWeight: "900" }}>{translateCopy("Favorilerim", language)}</Text>
           <Text style={{ color: colors.muted, fontSize: 14, fontWeight: "600" }}>{translateCopy("Beğendiğin ürünleri burada bulabilir, fırsatları kaçırmadan kazanmaya başlayabilirsin.", language)}</Text>
         </View>
+        <View style={{ maxWidth: 620 }}><FavoritesHubTabs active="listings" /></View>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
           <FavStat icon="heart" tint={colors.accentSoft} color={colors.accent} value={`${savedCount}`} title={translateCopy("Kaydedilen ilan", language)} sub={translateCopy("Toplam favori", language)} />
@@ -286,6 +321,7 @@ function FavoritesScreenInner() {
                 );
               })}
               <View style={{ flex: 1 }} />
+              {selectToggle}
               <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Sıralamayı değiştir", language)} onPress={() => setSortMode(SORT_ORDER[(SORT_ORDER.indexOf(sortMode) + 1) % SORT_ORDER.length])} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, opacity: pressed ? 0.7 : 1, paddingHorizontal: 12, paddingVertical: 7 })}>
                 <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{translateCopy("Sıralama", language)}: <Text style={{ color: colors.ink, fontWeight: "900" }}>{translateCopy(SORT_LABELS[sortMode], language)}</Text></Text>
                 <MaterialCommunityIcons name="swap-vertical" size={14} color={colors.muted} />
@@ -300,18 +336,20 @@ function FavoritesScreenInner() {
                 </Pressable>
                 {collections.map((c) => {
                   const on = colFilter === c;
-                  return <Pressable key={c} onPress={() => setColFilter(on ? null : c)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}><Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12, fontWeight: "800" }}>{c}</Text></Pressable>;
+                  return <Pressable key={c} onPress={() => setColFilter(on ? null : c)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}><Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12, fontWeight: "800" }}>{c} ({myFavs.filter((f) => f.collection === c).length})</Text></Pressable>;
                 })}
+                {editCollectionChip}
               </View>
             ) : null}
 
+            {selectionBar(filtered.slice(0, visibleCount))}
             {favoriteNotice}
             {filtered.length === 0 && (favoriteResolving || favoriteFetchFailed) ? null : filtered.length === 0 ? (
               <EmptyState title={translateCopy(myFavs.length ? "Bu görünümde favori ilan yok" : "Favori yok", language)} body={translateCopy(myFavs.length ? "Arama ve filtrelerini değiştirebilirsin. Yayından kaldırılan ilanlar listelenmez; favori kaydın korunur." : "Ürün detayında kalp simgesine basarak favorilerine ekleyebilirsin.", language)} action={myFavs.length && favoriteListings.length ? { label: "Filtreleri Temizle", onPress: () => { setQuery(""); setFavTab("all"); setCatFilter(null); setColFilter(null); } } : { label: "Ürünleri keşfet", href: "/explore", icon: "compass-outline" }} mascot="heart" />
             ) : (
               <>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
-                  {filtered.slice(0, visibleCount).map((listing, index) => <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} eager={index < 4} />)}
+                  {filtered.slice(0, visibleCount).map((listing, index) => selectable(listing, <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => setAssignTargets([listing])} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} eager={index < 4} />))}
                 </View>
                 {filtered.length > visibleCount ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Daha fazla göster", language)} onPress={() => setVisibleCount((c) => c + PAGE * 2)} style={({ pressed }) => ({ alignItems: "center", alignSelf: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, opacity: pressed ? 0.7 : 1, paddingHorizontal: 18, paddingVertical: 10 })}>
@@ -358,7 +396,9 @@ function FavoritesScreenInner() {
           <Text selectable style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{translateCopy("Favoriler", language)}</Text>
           <Text selectable style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>{translateCopy("Kaydettiğin ürünleri buradan takip et.", language)}</Text>
         </View>
+        {selectToggle}
       </View>
+      <FavoritesHubTabs active="listings" />
 
       {/* Stat çipleri (mobil parite — masaüstündeki FavStat satırının kompakt karşılığı). */}
       {(() => {
@@ -393,7 +433,7 @@ function FavoritesScreenInner() {
 
       {/* Filtre çipleri + sıralama (masaüstü paritesi) */}
       <HorizontalScroll  showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingRight: 12 }}>
-        {([["all", "Tümü"], ["open", "Ortak satışa açık"], ["highcomm", "Yüksek komisyon"], ["recent", "Son eklenenler"]] as const).map(([k, lbl]) => {
+        {([["all", "Tümü"], ["open", "Ortak satışa açık"], ["highcomm", "Yüksek komisyon"], ["dropped", "Fiyatı düşenler"], ["recent", "Son eklenenler"]] as const).map(([k, lbl]) => {
           const on = favTab === k && !catFilter;
           return (
             <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} aria-pressed={on} onPress={() => { setFavTab(k); setCatFilter(null); }} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}>
@@ -423,10 +463,11 @@ function FavoritesScreenInner() {
             const on = colFilter === c;
             return (
               <Pressable key={c} onPress={() => setColFilter(on ? null : c)} style={{ backgroundColor: on ? colors.primary : colors.surface, borderColor: on ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}>
-                <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12, fontWeight: "800" }}>{c}</Text>
+                <Text style={{ color: on ? "#FFFFFF" : colors.ink, fontSize: 12, fontWeight: "800" }}>{c} ({myFavs.filter((f) => f.collection === c).length})</Text>
               </Pressable>
             );
           })}
+          {editCollectionChip}
         </HorizontalScroll>
       ) : null}
 
@@ -435,6 +476,7 @@ function FavoritesScreenInner() {
         <Text selectable style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>{visibleListings.length} {language === "en" ? "results" : "sonuç"}</Text>
       </View>
 
+      {selectionBar(visibleListings.slice(0, visibleCount))}
       {favoriteNotice}
       {favoriteListings.length === 0 && !favoriteResolving && !favoriteFetchFailed ? <EmptyState title={translateCopy(myFavs.length ? "Bu görünümde favori ilan yok" : "Favori yok", language)} body={translateCopy(myFavs.length ? "Yayından kaldırılan ilanlar listelenmez; favori kaydın korunur." : "Ürün detayında kalp simgesine basarak ürünleri favorilerine ekleyebilirsin.", language)} action={{ label: "Ürünleri keşfet", href: "/explore", icon: "compass-outline" }} mascot="heart" /> : null}
       {favoriteListings.length > 0 && visibleListings.length === 0 ? <EmptyState title={translateCopy("Sonuç yok", language)} body={language === "en" ? "Change your search term to list your favorites again." : "Arama kelimesini değiştirerek favorilerini tekrar listeleyebilirsin."} mascot="thinking" /> : null}
@@ -448,7 +490,7 @@ function FavoritesScreenInner() {
 
       <View style={{ alignItems: "flex-start", flexDirection: "row", flexWrap: "wrap", gap }}>
         {visibleListings.slice(0, visibleCount).map((listing) =>
-          listing ? <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => { setNewCol(""); setAssignFor(listing); }} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} /> : null
+          listing ? selectable(listing, <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} priceNote={priceNoteFor(listing.id, listing.price)} onCollection={() => setAssignTargets([listing])} collectionOn={Boolean(favColMap.get(listing.id))} onPriceAlert={() => togglePriceAlert(listing.id)} priceAlertOn={priceAlertOn(listing.id)} />) : null
         )}
       </View>
       {visibleListings.length > visibleCount ? (

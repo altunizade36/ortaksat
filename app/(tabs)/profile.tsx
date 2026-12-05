@@ -25,11 +25,13 @@ import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { compactNumber } from "@/lib/locale";
 import { calculateUserTrustScores } from "@/lib/trust-score";
 import { useStore } from "@/lib/use-store";
+import { useSavedSearches } from "@/lib/saved-searches";
 import { WebContainer } from "@/components/web-container";
 
 function ProfileScreenInner() {
   const { backendMode, blockedUserIds, conversations, currentUser, favorites, followedSellerIds, leads, listings, messages, notifications, offers, partnerships, refreshUserData, reports, reviews, sales, signOut } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
+  const savedSearches = useSavedSearches();
   const router = useRouter();
   const { language, t } = useLanguage();
   const isLiveAccount = backendMode === "supabase" && currentUser.id.includes("-");
@@ -185,6 +187,9 @@ function ProfileScreenInner() {
                   <MenuRow icon="tag-outline" label="Tekliflerim" detail={liveOffers.length ? `${liveOffers.length} süren teklif` : "Verdiğin teklifler"} value={`${myOffers.length}`} href="/offers" />
                   <MenuRow icon="heart-outline" label="Favoriler" detail="Kaydedilen ilanlar" value={`${myFavorites.length}`} href="/favorites" />
                   <MenuRow icon="storefront-check-outline" label="Takip Ettiklerin" detail="Takip ettiğin satıcıların yeni ilanları" value={`${followedSellerIds.length}`} href="/following" />
+                  <MenuRow icon="bookmark-outline" label="Favori Aramalarım" detail="Kayıtlı aramalar · yeni ilan bildirimi" value={`${savedSearches.items.length}`} href={"/mobile-tools?mode=saved-searches" as Href} />
+                  <MenuRow icon="clock-outline" label="Son Gezdiğim İlanlar" detail="Bu cihazda baktığın ilanlar" value="→" href={"/mobile-tools?mode=recent" as Href} />
+                  <MenuRow icon="tag-arrow-down-outline" label="Fiyat Takibi" detail="Favorilerinde fiyatı değişen ilanlar" value="→" href={"/mobile-tools?mode=price-watch" as Href} />
                   <MenuRow icon="chat-outline" label="Görüşmeler" detail="Alıcı, satıcı ve ortak mesajları" value={`${myConversations.length}`} href="/(tabs)/messages" />
                 </View>
                 <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
@@ -391,6 +396,9 @@ function ProfileScreenInner() {
         <MenuRow icon="tag-outline" label={translateCopy("Tekliflerim", language)} detail={liveOffers.length ? `${liveOffers.length} ${translateCopy("süren teklif", language)}` : translateCopy("Verdiğin teklifler", language)} value={`${myOffers.length}`} href="/offers" />
         <MenuRow icon="heart-outline" label={translateCopy("Favoriler", language)} detail={translateCopy("Kaydedilen ilanlar", language)} value={`${myFavorites.length}`} href="/favorites" />
         <MenuRow icon="storefront-check-outline" label={translateCopy("Takip Ettiklerin", language)} detail={translateCopy("Takip ettiğin satıcıların yeni ilanları", language)} value={`${followedSellerIds.length}`} href="/following" />
+        <MenuRow icon="bookmark-outline" label={translateCopy("Favori Aramalarım", language)} detail={translateCopy("Kayıtlı aramalar · yeni ilan bildirimi", language)} value={`${savedSearches.items.length}`} href={"/mobile-tools?mode=saved-searches" as Href} />
+        <MenuRow icon="clock-outline" label={translateCopy("Son Gezdiğim İlanlar", language)} detail={translateCopy("Bu cihazda baktığın ilanlar", language)} value="→" href={"/mobile-tools?mode=recent" as Href} />
+        <MenuRow icon="tag-arrow-down-outline" label={translateCopy("Fiyat Takibi", language)} detail={translateCopy("Favorilerinde fiyatı değişen ilanlar", language)} value="→" href={"/mobile-tools?mode=price-watch" as Href} />
         <MenuRow icon="account-star-outline" label={translateCopy("Uzman Ortaklar", language)} detail={translateCopy("Deneyimli ortak bul · favori ortakların", language)} value="→" href={"/ortaklar" as Href} />
         <MenuRow icon="bullhorn-variant-outline" label={translateCopy("Ortak Aranıyor", language)} detail={translateCopy("İlansız ortak talebi aç veya açık taleplere başvur", language)} value="→" href={"/ortak-araniyor" as Href} />
         <MenuRow icon="account-heart-outline" label={translateCopy("Davet Ettiklerim", language)} detail={translateCopy("Arkadaşını davet et, ağını büyüt", language)} value="→" href={"/davet" as Href} />

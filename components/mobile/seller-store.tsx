@@ -1,4 +1,5 @@
 import { LISTING_GRID_PHOTO_RATIO, cardPriceFontSize } from "@/lib/card-layout";
+import { FavoriteHeart } from "@/components/favorite-heart";
 import { responsiveGrid } from "@/lib/layout";
 import { TrustEntry } from "@/components/trust/entry";
 import { HorizontalScroll } from "@/components/horizontal-scroll";
@@ -957,16 +958,12 @@ function StoreCard({ listing: l, width }: { listing: Listing; width: number }) {
           position: "absolute",
           top: 5,
           right: 5,
-          backgroundColor: "#14203066",
+          backgroundColor: isFav ? "#FFFFFF" : "#14203066",
           borderRadius: 18,
           padding: 4,
         }}
       >
-        <Icon
-          name={isFav ? "heart" : "heart-outline"}
-          size={22}
-          color={isFav ? "#FF728B" : "white"}
-        />
+        <FavoriteHeart active={isFav} size={22} inactiveColor="white" />
       </Pressable>
     </View>
   );

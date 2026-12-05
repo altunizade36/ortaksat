@@ -1,4 +1,5 @@
 import { LISTING_GRID_PHOTO_RATIO, LISTING_GRID_BODY_HEIGHT, cardPriceFontSize } from "@/lib/card-layout";
+import { FavoriteHeart } from "@/components/favorite-heart";
 import { ListingCommission } from "@/components/listing-commission";
 import { listingPhotos } from "@/lib/mobile-listing";
 import { displayListingTitle } from "@/lib/listing-title";
@@ -67,7 +68,7 @@ function ListingCardBase({ listing, owner, width, priceNote, refCode, onCollecti
       </View>
     </Pressable></Link>
     {!listing.demo ? <>
-      <Pressable accessibilityRole="button" accessibilityState={{ selected: isFav }} accessibilityLabel={isFav ? translateCopy("Favorilerden çıkar", language) : translateCopy("Favorilere ekle", language)} onPress={toggleFav} style={{ position: "absolute", right: 6, top: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: "#FFFFFFE6", alignItems: "center", justifyContent: "center" }} hitSlop={7}><MaterialCommunityIcons name={isFav ? "heart" : "heart-outline"} size={17} color={isFav ? colors.accent : colors.ink}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: isFav }} accessibilityLabel={isFav ? translateCopy("Favorilerden çıkar", language) : translateCopy("Favorilere ekle", language)} onPress={toggleFav} style={{ position: "absolute", right: 6, top: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: isFav ? "#FFFFFF" : "#FFFFFFE6", borderWidth: isFav ? 1 : 0, borderColor: "#F9C6D1", alignItems: "center", justifyContent: "center" }} hitSlop={7}><FavoriteHeart active={isFav} size={18} inactiveColor={colors.ink}/></Pressable>
       {!compact ? <Pressable testID="listing-card-footer" accessibilityRole="button" accessibilityState={{ selected: inCompare }} accessibilityLabel={inCompare ? translateCopy("Karşılaştırmadan çıkar", language) : translateCopy("Karşılaştır", language)} onPress={() => toggle(listing.id)} style={{ position: "absolute", right: 42, top: 6, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: inCompare ? colors.primarySoft : "#FFFFFFE6" }} hitSlop={{ top: 7, bottom: 7, left: 7, right: 3 }}><MaterialCommunityIcons name="compare-horizontal" size={15} color={colors.primaryDark}/></Pressable> : null}
       {/* Koleksiyon düğmesi dar kartta (<190 px) da görünür: favoriler ekranında koleksiyona eklemenin TEK yolu
           bu düğme; eskiden 412 dp'den dar telefonlarda (ve dikey tablette) hiç çıkmıyordu. Geniş kartta yeri

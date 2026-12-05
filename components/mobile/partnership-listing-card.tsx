@@ -1,4 +1,5 @@
 import { LISTING_GRID_PHOTO_RATIO, LISTING_GRID_BODY_HEIGHT, cardPriceFontSize } from "@/lib/card-layout";
+import { FavoriteHeart } from "@/components/favorite-heart";
 import { ListingCommission } from "@/components/listing-commission";
 import { displayListingTitle } from "@/lib/listing-title";
 import { listingPhotos, maximumPartners } from "@/lib/mobile-listing";
@@ -33,6 +34,6 @@ export function PartnershipListingCard({ listing: l, width, desktop = false }: {
         <ListingCommission listing={l} compact availableWidth={width-18}/>
       </View>
     </Pressable></Link>
-    <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `${displayListingTitle(l.title)} favorilerden kaldır` : `${displayListingTitle(l.title)} favorilere ekle`} accessibilityState={{ selected: favorite }} onPress={toggle} hitSlop={5} style={{ position: "absolute", top: 0, right: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFFE6" }}><Icon name={favorite ? "heart" : "heart-outline"} size={17} color={favorite ? "#DC2626" : mobile.ink}/></View></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `${displayListingTitle(l.title)} favorilerden kaldır` : `${displayListingTitle(l.title)} favorilere ekle`} accessibilityState={{ selected: favorite }} onPress={toggle} hitSlop={5} style={{ position: "absolute", top: 0, right: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFFE6" }}><FavoriteHeart active={favorite} size={18} inactiveColor={mobile.ink}/></View></Pressable>
   </View>;
 }

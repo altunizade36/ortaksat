@@ -1,4 +1,5 @@
 import { LISTING_GRID_PHOTO_RATIO, cardPriceFontSize } from "@/lib/card-layout";
+import { FavoriteHeart } from "@/components/favorite-heart";
 import { listingCommissionDisplay } from "@/lib/mobile-listing";
 import { CompactFooter } from "@/components/compact-footer";
 import { displayListingTitle } from "@/lib/listing-title";
@@ -165,7 +166,7 @@ const MobileListingCard = memo(function MobileListingCard({ listing, width }: { 
         <View style={s.location}><Icon name="map-marker" size={12} color="#8A9099" /><Text numberOfLines={1} style={s.locationText}>{listing.location}</Text></View>
       </View>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={translateCopy(favorite ? "Favorilerden çıkar" : "Favorilere ekle", language)} accessibilityState={{ selected: favorite }} aria-pressed={favorite} onPress={toggle} hitSlop={6} style={s.favorite}><Icon name={favorite ? "heart" : "heart-outline"} size={22} color={favorite ? "#FF647A" : "white"} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={translateCopy(favorite ? "Favorilerden çıkar" : "Favorilere ekle", language)} accessibilityState={{ selected: favorite }} aria-pressed={favorite} onPress={toggle} hitSlop={6} style={[s.favorite, favorite && { backgroundColor: "#FFFFFF" }]}><FavoriteHeart active={favorite} size={22} inactiveColor="white" /></Pressable>
   </View>;
 });
 

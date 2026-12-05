@@ -8,6 +8,7 @@ import { colors } from "@/components/colors";
 import { ListingCard } from "@/components/listing-card";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { UserAvatar } from "@/components/user-avatar";
+import { FavoritesHubTabs } from "@/components/favorites-hub-tabs";
 import { headingLevel } from "@/lib/heading";
 import { PrimaryButton } from "@/components/ui";
 import { WebFooter } from "@/components/web-landing";
@@ -80,6 +81,16 @@ function FollowingInner() {
   for (const l of listings) if (followedSellerIds.includes(l.ownerId) && l.status === "active") byId.set(l.id, l);
   for (const l of feed) if (followedSellerIds.includes(l.ownerId)) byId.set(l.id, l);
   const items = Array.from(byId.values()).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+  // Satıcıya göre süz (Sahibinden "favori satıcılar" → o satıcının ilanları) + sıralama.
+  const [sellerFilter, setSellerFilter] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<"new" | "priceAsc" | "priceDesc">("new");
+  useEffect(() => { if (sellerFilter && !followedSellerIds.includes(sellerFilter)) setSellerFilter(null); }, [followedSellerIds, sellerFilter]);
+  const shown = items
+    .filter((l) => !sellerFilter || l.ownerId === sellerFilter)
+    .sort((a, b) => sortMode === "priceAsc" ? a.price - b.price : sortMode === "priceDesc" ? b.price - a.price : 0);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const newThisWeek = items.filter((l) => new Date(l.createdAt ?? 0).getTime() >= weekAgo).length;
+  const SORT_LABEL = { new: "En yeni", priceAsc: "Fiyat: artan", priceDesc: "Fiyat: azalan" } as const;
   const resolveOwner = (ownerId: string) => findUser(ownerId) ?? feedUsers.find((u) => u.id === ownerId);
 
   return (
@@ -112,6 +123,8 @@ function FollowingInner() {
           </View>
         </View>
 
+        <View style={{ maxWidth: 620, width: "100%" }}><FavoritesHubTabs active="sellers" /></View>
+
         {/* Takip edilen SATICILAR: kimi takip ettiğini gör, mağazasına geç, takibi buradan bırak.
             Eskiden sayfa yalnız ilanları gösteriyordu; ilanı olmayan satıcı hiç görünmüyordu. */}
         {followedSellerIds.length > 0 ? (
@@ -121,12 +134,17 @@ function FollowingInner() {
               const activeCount = items.filter((l) => l.ownerId === sellerId).length;
               const name = seller?.name || translateCopy("Satıcı", language);
               return (
-                <View key={sellerId} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, gap: 6, paddingHorizontal: 12, paddingVertical: 12, width: 148 }}>
+                <View key={sellerId} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: sellerFilter === sellerId ? colors.primary : colors.line, borderRadius: 14, borderWidth: sellerFilter === sellerId ? 2 : 1, gap: 6, paddingHorizontal: 12, paddingVertical: 12, width: 148 }}>
                   <Pressable accessibilityRole="link" accessibilityLabel={`${name} ${translateCopy("mağazası", language)}`} onPress={() => router.push(`/store/${sellerId}` as never)} style={{ alignItems: "center", gap: 6, width: "100%" }}>
                     <UserAvatar uri={seller?.avatar} name={name} size={52} />
                     <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800", maxWidth: "100%" }}>{name}</Text>
                     <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{activeCount > 0 ? `${activeCount} ${translateCopy("aktif ilan", language)}` : translateCopy("Aktif ilan yok", language)}</Text>
                   </Pressable>
+                  {activeCount > 0 ? (
+                    <Pressable testID="following-filter-seller" accessibilityRole="button" accessibilityState={{ selected: sellerFilter === sellerId }} accessibilityLabel={`${name} ${translateCopy("ilanlarını göster", language)}`} onPress={() => setSellerFilter(sellerFilter === sellerId ? null : sellerId)} hitSlop={6} style={{ alignItems: "center", backgroundColor: sellerFilter === sellerId ? colors.primary : colors.primarySoft, borderRadius: 999, justifyContent: "center", minHeight: 32, paddingHorizontal: 12, width: "100%" }}>
+                      <Text style={{ color: sellerFilter === sellerId ? "#FFFFFF" : colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy(sellerFilter === sellerId ? "Tümünü göster" : "İlanlarını göster", language)}</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${translateCopy("takibini bırak", language)}`} onPress={() => toggleFollow(sellerId)} hitSlop={6} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 32, paddingHorizontal: 12, width: "100%" }}>
                     <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Takibi bırak", language)}</Text>
                   </Pressable>
@@ -167,9 +185,26 @@ function FollowingInner() {
             <Text style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600", lineHeight: 20, maxWidth: 460, alignSelf: "center", textAlign: "center" }}>{translateCopy("Takip ettiğin satıcıların şu an aktif ilanı yok. Yeni ilan yayınladıklarında bildirim alacaksın.", language)}</Text>
           </View>
         ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
-            {items.map((listing, index) => <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} eager={index < 4} />)}
+          <>
+          <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Text style={{ color: colors.ink, flexGrow: 1, fontSize: 15, fontWeight: "900" }}>
+              {sellerFilter ? `${resolveOwner(sellerFilter)?.name || translateCopy("Satıcı", language)} · ${shown.length} ${translateCopy("ilan", language)}` : `${items.length} ${translateCopy("ilan", language)}`}
+              {!sellerFilter && newThisWeek > 0 ? <Text style={{ color: colors.success, fontSize: 12.5, fontWeight: "800" }}>{`  · ${newThisWeek} ${translateCopy("yeni (son 7 gün)", language)}`}</Text> : null}
+            </Text>
+            {sellerFilter ? (
+              <Pressable accessibilityRole="button" onPress={() => setSellerFilter(null)} style={{ borderColor: colors.line, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 }}>
+                <Text style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy("Tüm satıcılar", language)}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("Sıralamayı değiştir", language)} onPress={() => setSortMode((m) => (m === "new" ? "priceAsc" : m === "priceAsc" ? "priceDesc" : "new"))} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 12, paddingVertical: 7 }}>
+              <MaterialCommunityIcons name="sort" size={14} color={colors.muted} />
+              <Text style={{ color: colors.ink, fontSize: 12, fontWeight: "800" }}>{translateCopy(SORT_LABEL[sortMode], language)}</Text>
+            </Pressable>
           </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+            {shown.map((listing, index) => <ListingCard key={listing.id} listing={listing} owner={resolveOwner(listing.ownerId)} width={cardWidth} eager={index < 4} />)}
+          </View>
+          </>
         )}
       </View>
 

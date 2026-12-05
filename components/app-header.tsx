@@ -320,16 +320,30 @@ function AccountMenu() {
   // Gruplanmış + BAŞLIKLI menü: Hesabım · Satış & Kazanç · Ayarlar & Destek.
   // Mobil menüyle (mobile-nav-menu) tutarlı: Tekliflerim + Bildirimlerim burada da var
   // (eskiden masaüstünde YOKTU → platformlar uyuşmuyordu).
+  // İki sütun: sol = Hesabım + Favoriler & Takip, sağ = Satış & Kazanç + Ayarlar & Destek.
+  // Uygulamanın yan menüsüyle aynı hedefler (kayıtlı aramalar, son gezilenler, fiyat takibi,
+  // karşılaştırma, bildirim ayarları, destek/şikâyet) masaüstünde de bulunur.
+  const isStaff = currentUser.role === "admin" || currentUser.role === "moderator" || currentUser.role === "super_admin";
   const groups: { title: string; items: AccountItem[] }[] = [
     {
       title: "Hesabım",
       items: [
         { icon: "account-circle-outline", label: "Profilim", href: "/profile" },
-        { icon: "tag-outline", label: "Tekliflerim", href: "/offers" as Href, badge: pendingOffers },
-        { icon: "heart-outline", label: "Favorilerim", href: "/favorites" },
-        { icon: "storefront-check-outline", label: "Takip Ettiklerin", href: "/following" as Href },
+        { icon: "storefront-outline", label: "Mağazam", href: { pathname: "/store/[id]", params: { id: currentUser.id } } as unknown as Href },
         { icon: "message-text-outline", label: "Mesajlarım", href: "/messages", badge: unreadMessages },
-        { icon: "bell-outline", label: "Bildirimlerim", href: "/notifications-tab" as Href, badge: unreadNotifications }
+        { icon: "bell-outline", label: "Bildirimlerim", href: "/notifications-tab" as Href, badge: unreadNotifications },
+        { icon: "tag-outline", label: "Tekliflerim", href: "/offers" as Href, badge: pendingOffers }
+      ]
+    },
+    {
+      title: "Favoriler & Takip",
+      items: [
+        { icon: "heart-outline", label: "Favori İlanlarım", href: "/favorites" },
+        { icon: "bookmark-outline", label: "Favori Aramalarım", href: "/mobile-tools?mode=saved-searches" as Href },
+        { icon: "storefront-check-outline", label: "Favori Satıcılarım", href: "/following" as Href },
+        { icon: "clock-outline", label: "Son Gezdiğim İlanlar", href: "/mobile-tools?mode=recent" as Href },
+        { icon: "tag-arrow-down-outline", label: "Fiyat Takibi", href: "/mobile-tools?mode=price-watch" as Href },
+        { icon: "compare", label: "İlan Karşılaştırma", href: "/mobile-tools?mode=compare" as Href }
       ]
     },
     {
@@ -337,23 +351,28 @@ function AccountMenu() {
       items: [
         { icon: "view-list-outline", label: "İlanlarım", href: "/seller" },
         { icon: "handshake-outline", label: "Ortak Satışlarım", href: "/partner" },
-        { icon: "cash-multiple", label: "Kazançlarım", href: "/earnings" }
+        { icon: "cash-multiple", label: "Kazançlarım", href: "/earnings" },
+        { icon: "link-variant", label: "Paylaşım Bağlantılarım", href: { pathname: "/partner", params: { tab: "links" } } as unknown as Href }
       ]
     },
     {
       title: "Ayarlar & Destek",
       items: [
-        { icon: "cog-outline", label: "Ayarlar", href: "/profile-edit" },
+        { icon: "cog-outline", label: "Hesap Ayarları", href: "/account-settings" as Href },
+        { icon: "account-edit-outline", label: "Profili Düzenle", href: "/profile-edit" },
+        { icon: "shield-lock-outline", label: "Hesap Güvenliği", href: "/account-security" as Href },
+        { icon: "bell-cog-outline", label: "Bildirim Ayarları", href: "/notification-settings" as Href },
         { icon: "shield-check-outline", label: "Güven Merkezi", href: "/trust" },
         { icon: "account-cancel-outline", label: "Engellenenler", href: "/engellenenler" as Href },
+        { icon: "headset", label: "Destek Taleplerim", href: "/support" as Href },
+        { icon: "flag-outline", label: "Şikâyetlerim", href: "/reports" as Href },
         // "Yönetim Paneli" yalnızca staff'a; önceden HERKESE görünüyordu.
-        ...(currentUser.role === "admin" || currentUser.role === "moderator" || currentUser.role === "super_admin"
-          ? [{ icon: "shield-crown-outline", label: "Yönetim Paneli", href: "/admin" } as AccountItem]
-          : []),
+        ...(isStaff ? [{ icon: "shield-crown-outline", label: "Yönetim Paneli", href: "/admin" } as AccountItem] : []),
         { icon: "file-document-outline", label: "Yasal & Destek", href: "/legal" }
       ]
     }
   ];
+  const columns = [groups.slice(0, 2), groups.slice(2)];
 
   return (
     <View style={{ position: "relative", zIndex: open ? 1000 : 1 }}>
@@ -368,7 +387,7 @@ function AccountMenu() {
       {open ? (
         <>
           <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden onPress={() => setOpen(false)} style={{ bottom: -3000, left: -3000, position: "absolute", right: -3000, top: -3000, zIndex: 900 }} />
-          <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, maxHeight: Math.min(winHeight - 66, 640), overflow: "hidden", position: "absolute", right: 0, shadowColor: "#101828", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.18, shadowRadius: 30, top: 50, width: 268, zIndex: 1000 }}>
+          <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, maxHeight: Math.min(winHeight - 66, 640), overflow: "hidden", position: "absolute", right: 0, shadowColor: "#101828", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.18, shadowRadius: 30, top: 50, width: 540, zIndex: 1000 }}>
             {/* Başlık */}
             <View style={{ alignItems: "center", backgroundColor: colors.primaryDark, flexDirection: "row", gap: 11, paddingHorizontal: 15, paddingVertical: 13 }}>
               <View style={{ alignItems: "center", backgroundColor: "rgba(255,255,255,0.16)", borderRadius: 999, height: 40, justifyContent: "center", overflow: "hidden", width: 40 }}>
@@ -383,7 +402,10 @@ function AccountMenu() {
             {/* Öğeler kayan alanda: uzun menü (admin) viewport'u aşınca içeride kaydırılır
                 → alttaki öğeler "takılı kalmaz/inmiyor" sorunu çözülür. Başlık + çıkış sabit. */}
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 2 }} keyboardShouldPersistTaps="handled">
-            {groups.map((group, gi) => (
+            <View style={{ flexDirection: "row" }}>
+            {columns.map((column, ci) => (
+            <View key={ci} style={{ borderLeftColor: colors.line, borderLeftWidth: ci === 0 ? 0 : 1, flex: 1, minWidth: 0 }}>
+            {column.map((group, gi) => (
               <View key={gi} style={{ borderTopColor: colors.line, borderTopWidth: gi === 0 ? 0 : 1, paddingVertical: 5 }}>
                 <Text style={{ color: colors.subtle, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.6, paddingBottom: 2, paddingHorizontal: 14, paddingTop: 4, textTransform: "uppercase" }}>
                   {translateCopy(group.title, language)}
@@ -405,6 +427,9 @@ function AccountMenu() {
                 ))}
               </View>
             ))}
+            </View>
+            ))}
+            </View>
             </ScrollView>
 
             {/* Oturum aksiyonu: girişliyse Çıkış Yap, değilse Giriş / Kayıt ol */}
