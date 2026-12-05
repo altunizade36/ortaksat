@@ -2,7 +2,7 @@ import { validateListingTitle } from "./listing-title";
 import { showToast } from "@/lib/toast";
 import { storageBody } from "@/lib/storage-body";
 ﻿import { Platform } from "react-native";
-import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
+import { ImageManipulator, manipulateAsync, SaveFormat } from "expo-image-manipulator";
 
 import { supabase } from "@/lib/supabase";
 import { mapPartnershipRow } from "@/lib/supabase-data";
@@ -563,6 +563,9 @@ async function renderImage(bitmap: ImageBitmap, maxDim: number, quality: number,
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  // Saydam PNG (logo, dekupe ürün) JPEG'e çevrilince arka plan SİYAH çıkıyordu → önce beyaz zemin.
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0, w, h);
   const encode = (m: string) => new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), m, quality));
   let blob = await encode(mime);
@@ -570,6 +573,87 @@ async function renderImage(bitmap: ImageBitmap, maxDim: number, quality: number,
   if ((!blob || blob.size === 0 || (mime === "image/webp" && blob.type !== "image/webp")) && mime !== "image/jpeg") blob = await encode("image/jpeg");
   if (!blob || blob.size === 0) return null;
   return { blob, type: blob.type || "image/jpeg" };
+}
+
+/** HEIC/HEIF (iPhone fotoğrafı) mi? Tür bilgisi boş gelebildiği için ilk baytlara da bakılır. */
+async function isHeicBlob(blob: Blob): Promise<boolean> {
+  if (/image\/hei[cf]/i.test(blob.type)) return true;
+  try {
+    const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const brand = String.fromCharCode(...Array.from(head.slice(4, 12)));
+    return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/.test(brand);
+  } catch {
+    return false;
+  }
+}
+
+let heicLoader: Promise<((o: { blob: Blob; toType: string; quality: number }) => Promise<Blob | Blob[]>) | null> | null = null;
+/** HEIC çözücü (public/vendor, ~1,3 MB) YALNIZ HEIC seçildiğinde yüklenir; diğer herkes hiç indirmez. */
+function loadHeicConverter() {
+  if (heicLoader) return heicLoader;
+  heicLoader = new Promise((resolve) => {
+    const w = window as unknown as { heic2any?: (o: { blob: Blob; toType: string; quality: number }) => Promise<Blob | Blob[]> };
+    if (w.heic2any) return resolve(w.heic2any);
+    const el = document.createElement("script");
+    el.src = "/vendor/heic2any-0.0.4.min.js";
+    el.async = true;
+    el.onload = () => resolve(w.heic2any ?? null);
+    el.onerror = () => { heicLoader = null; resolve(null); };
+    document.head.appendChild(el);
+  });
+  return heicLoader;
+}
+
+/** Tarayıcının çizebileceği görsel: Safari HEIC'i kendisi açar; Chrome/Edge açamazsa JPEG'e çevrilir. */
+async function decodeImageBitmap(blob: Blob): Promise<ImageBitmap> {
+  const open = async (b: Blob) => {
+    // EXIF yönü (telefonda dik çekilen fotoğraf yan yatmasın).
+    try { return await createImageBitmap(b, { imageOrientation: "from-image" } as ImageBitmapOptions); }
+    catch (e) { if (e instanceof TypeError) return await createImageBitmap(b); throw e; }
+  };
+  try {
+    return await open(blob);
+  } catch (e) {
+    if (!(await isHeicBlob(blob))) throw e;
+    const convert = await loadHeicConverter();
+    if (!convert) throw new Error(HEIC_ERROR);
+    const out = await convert({ blob, toType: "image/jpeg", quality: 0.92 });
+    return await open(Array.isArray(out) ? out[0] : out);
+  }
+}
+const HEIC_ERROR = "Bu fotoğraf (HEIC) açılamadı. JPG olarak kaydedip tekrar dene ya da iPhone'da Ayarlar › Kamera › Biçimler › En Uyumlu'yu seç.";
+
+/**
+ * UYGULAMA: görseli UZUN KENARI en fazla maxDim olacak şekilde küçültür (küçük görseli BÜYÜTMEZ,
+ * dik fotoğraf 1600×2133 değil 1200×1600 olur), JPEG'e çevirir; hâlâ 5 MB üstündeyse kaliteyi düşürür.
+ * Eski yol yalnız genişliğe bakıyordu: küçük görseller şişip bulanıklaşıyor, dik/uzun ekran
+ * görüntüleri devasa çıkıyordu.
+ */
+async function nativeFitImage(uri: string, maxDim: number, compress: number): Promise<{ uri: string; bytes: ArrayBuffer | null; width: number; height: number }> {
+  const save = async (q: number, dim: number) => {
+    try {
+      const ref = await ImageManipulator.manipulate(uri).renderAsync();
+      const longest = Math.max(ref.width, ref.height);
+      let out = ref;
+      if (longest > dim) {
+        const scale = dim / longest;
+        out = await ImageManipulator.manipulate(ref).resize({ width: Math.max(1, Math.round(ref.width * scale)), height: Math.max(1, Math.round(ref.height * scale)) }).renderAsync();
+      }
+      const r = await out.saveAsync({ compress: q, format: SaveFormat.JPEG, base64: true });
+      return { ...r, width: out.width, height: out.height };
+    } catch {
+      // Eski sürüm / beklenmeyen hata: önceki yöntem (genişliğe göre).
+      const r = await manipulateAsync(uri, [{ resize: { width: dim } }], { compress: q, format: SaveFormat.JPEG, base64: true });
+      return { ...r };
+    }
+  };
+  let r = await save(compress, maxDim);
+  let bytes = r.base64 ? base64ToArrayBuffer(r.base64) : null;
+  if (bytes && bytes.byteLength > MAX_IMAGE_BYTES) {
+    r = await save(0.6, Math.round(maxDim * 0.8));
+    bytes = r.base64 ? base64ToArrayBuffer(r.base64) : null;
+  }
+  return { uri: r.uri, bytes: bytes && looksLikeImage(bytes) ? bytes : null, width: r.width, height: r.height };
 }
 
 // Web'de görseli en fazla maxDim px + hedef MB altına OTOMATİK sıkıştırır. Hedefe
@@ -586,7 +670,7 @@ async function compressImageBlob(
     if (typeof document === "undefined" || typeof createImageBitmap === "undefined") {
       return { blob, contentType: blob.type || "image/jpeg" };
     }
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await decodeImageBitmap(blob);
     let dim = maxDim;
     let q = quality;
     let best: { blob: Blob; type: string } | null = null;
@@ -604,6 +688,8 @@ async function compressImageBlob(
     if (best && best.blob.size > 0) return { blob: best.blob, contentType: best.type };
   } catch (e) {
     console.warn("Görsel sıkıştırma atlandı:", (e as Error)?.message);
+    // Çözülemeyen HEIC'i "image/jpeg" etiketiyle yüklemek bozuk ilan görseli üretiyordu → açık hata.
+    if ((e as Error)?.message === HEIC_ERROR || await isHeicBlob(blob)) throw new Error(HEIC_ERROR);
   }
   return { blob, contentType: blob.type || "image/jpeg" };
 }
@@ -652,14 +738,11 @@ export async function uploadListingImage(uri: string, userId: string) {
   let nativeBytes: ArrayBuffer | null = null; // uygulamada: görsel işleyiciden doğrudan baytlar (fetch yok)
   if (!isVideo && Platform.OS !== "web") {
     try {
-      const manip = await manipulateAsync(uri, [{ resize: { width: 1600 } }], { compress: 0.8, format: SaveFormat.JPEG, base64: true });
-      workUri = manip.uri;
+      const fit = await nativeFitImage(uri, 1600, 0.8);
+      workUri = fit.uri;
       contentType = "image/jpeg";
       ext = "jpg";
-      if (manip.base64) {
-        const bytes = base64ToArrayBuffer(manip.base64);
-        if (looksLikeImage(bytes)) nativeBytes = bytes;
-      }
+      nativeBytes = fit.bytes;
     } catch (e) {
       console.warn("Görsel ölçeklenemedi, orijinal yüklenecek:", (e as Error)?.message);
     }
@@ -686,6 +769,8 @@ export async function uploadListingImage(uri: string, userId: string) {
     body = compressed.blob;
     contentType = compressed.contentType;
     ext = contentType === "image/webp" ? "webp" : "jpg";
+    // Sıkıştırma atlandıysa (bozuk / tanınmayan dosya) içeriği doğrula: görsel değilse YÜKLEME.
+    if (!looksLikeImage(await body.slice(0, 12).arrayBuffer())) throw new Error("Bu dosya bir fotoğraf değil ya da bozuk. JPG, PNG veya WebP fotoğraf seç.");
   }
 
   // Video sıkıştırılamadığı için hard limiti aşarsa reddet. Görsel ise sıkıştırma
@@ -725,11 +810,8 @@ export async function uploadListingImage(uri: string, userId: string) {
       } else {
         // NATIVE: compressImageBlob canvas'a dayanır ve burada blob'u AYNEN döndürür.
         // Gerçek küçültme için image-manipulator şart.
-        const small = await manipulateAsync(workUri, [{ resize: { width: 512 } }], { compress: 0.7, format: SaveFormat.JPEG, base64: true });
-        if (small.base64) {
-          const bytes = base64ToArrayBuffer(small.base64);
-          if (looksLikeImage(bytes)) thumbBytes = bytes;
-        }
+        const small = await nativeFitImage(workUri, 512, 0.7);
+        thumbBytes = small.bytes;
         if (!thumbBytes) {
           const smallResponse = await fetch(small.uri);
           if (!smallResponse.status || smallResponse.ok) thumbBlob = await smallResponse.blob();
@@ -769,8 +851,7 @@ export async function uploadProfileCover(uri: string, userId: string) {
   if (Platform.OS !== "web") {
     let bytes: ArrayBuffer | null = null;
     try {
-      const manip = await manipulateAsync(uri, [{ resize: { width: 1500 } }], { compress: 0.84, format: SaveFormat.JPEG, base64: true });
-      if (manip.base64) bytes = base64ToArrayBuffer(manip.base64);
+      bytes = (await nativeFitImage(uri, 1500, 0.84)).bytes;
     } catch (e) {
       console.warn("Kapak işlenemedi:", (e as Error)?.message);
     }
@@ -806,8 +887,7 @@ export async function uploadProfileAvatar(uri: string, userId: string) {
     // UYGULAMA: 512 px'e küçült ve baytları doğrudan görsel işleyiciden al (yerel dosyayı fetch ile okuma).
     let bytes: ArrayBuffer | null = null;
     try {
-      const manip = await manipulateAsync(uri, [{ resize: { width: 512 } }], { compress: 0.85, format: SaveFormat.JPEG, base64: true });
-      if (manip.base64) bytes = base64ToArrayBuffer(manip.base64);
+      bytes = (await nativeFitImage(uri, 512, 0.85)).bytes;
     } catch (e) {
       console.warn("Avatar işlenemedi:", (e as Error)?.message);
     }

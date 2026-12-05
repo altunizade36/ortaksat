@@ -38,7 +38,7 @@ export function MobileProfileEditor() {
       const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (!result.canceled) {
         const photo = result.assets[0];
-        if (photo.fileSize && photo.fileSize > 5 * 1024 * 1024) { setError("Profil fotoğrafı en fazla 5 MB olabilir."); return; }
+        // Büyük fotoğraf reddedilmez: yüklemede 512 px'e otomatik küçültülür (uploadProfileAvatar).
         setAvatar(photo.uri);
       }
     } catch { setError("Fotoğraf alınamadı. Tekrar dene."); } finally { setPicking(false); }

@@ -121,7 +121,7 @@ export function MobileListingEditor({ listing }: {listing:Listing}) {
       // Değiştirilen/kaldırılan ESKİ video artık hiçbir ilana bağlı değil → depodan sil (en-iyi-çaba).
       if(originalVideo&&originalVideo!==video?.url)void deleteListingVideo(originalVideo,store.currentUser.id);
       showToast(publish?"İlanın yayın için kaydedildi.":"Değişiklikler kaydedildi.");router.replace("/seller");
-    }catch{setError("Kaydedilemedi. Bağlantını kontrol edip tekrar dene; değişikliklerin bu ekranda korunuyor.");}
+    }catch(e){const m=String((e as Error)?.message||"");setError(/^Bu (fotoğraf|dosya)|Başlığa|Açıklama en fazla/.test(m)?m:"Kaydedilemedi. Bağlantını kontrol edip tekrar dene; değişikliklerin bu ekranda korunuyor.");}
     finally{locked.current=false;setSaving(false);}
   }
   function remove(){Alert.alert("İlanı Sil","İlan kaldırılır. İşlem geçmişi olan kayıtlar arşivde korunur.",[{text:"Vazgeç",style:"cancel"},{text:"Sil",style:"destructive",onPress:()=>{if(locked.current)return;locked.current=true;setSaving(true);void store.removeListing(listing.id).then(ok=>{if(ok)router.replace("/seller");else setError("İlan kaldırılamadı. Tekrar dene.");}).finally(()=>{locked.current=false;setSaving(false);});}}]);}

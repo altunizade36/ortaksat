@@ -537,7 +537,7 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const takeFiles = (files: FileList | null | undefined) => {
       const all = Array.from(files ?? ([] as unknown as FileList));
-      const imgs = all.filter((f) => f.type.startsWith("image/"));
+      const imgs = all.filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
       // Fotoğraf alanına bırakılan video sessizce yutulmasın: nereye ekleneceğini söyle.
       if (!imgs.length && all.some((f) => f.type.startsWith("video/"))) setPhotoError(translateCopy(LISTING_VIDEO_ENABLED ? "Videoyu fotoğrafların altındaki Video bölümünden ekleyebilirsin." : "Şu an yalnızca fotoğraf eklenebiliyor (JPG, PNG, WebP).", language));
       if (!imgs.length) return;
@@ -986,7 +986,8 @@ export function DesktopCreateFlow({ initialIntent }: { initialIntent?: "sell" | 
       console.warn("İlan yayınlanamadı", e);
       setError(
         // Sunucu kuralı reddi (ilan sınırı, aynı ilan tekrar, hız sınırı, yasaklı içerik): nedeni aynen göster.
-        (e as { code?: string })?.code === "P0001" && (e as Error).message
+        // 22023 = alan kuralı (başlıkta telefon, açıklama uzunluğu); fotoğraf hatası (HEIC / fotoğraf değil) da aynen.
+        (["P0001", "22023"].includes(String((e as { code?: string })?.code)) || /^Bu (fotoğraf|dosya)/.test(String((e as Error)?.message))) && (e as Error).message
           ? translateCopy((e as Error).message, language)
           : (e as Error)?.message?.includes("Network")
           ? translateCopy("Bağlantı koptu. İlanın taslakta duruyor — internetin gelince tekrar dene.", language)
