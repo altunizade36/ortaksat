@@ -2,7 +2,8 @@ import { TrustPage } from "@/components/trust/screen";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { MobileBottomNav, MobileButton, MobileCard, MobileChip, MobileScreen, mobile } from "@/components/mobile/ui";
+import { mobile, ms } from "@/components/mobile/ui";
+import { SetBadge, SetBlock, SetButton, SetFilters, SetPage, SetRow, SetSection, setStamp } from "@/components/settings-kit";
 import { TrustEntry } from "@/components/trust/entry";
 import { Seo } from "@/components/seo";
 import { useStore } from "@/lib/use-store";
@@ -33,24 +34,40 @@ export default function TrustScreen() {
   }
   return <TrustPage title="Güven ve Şikâyet Merkezi" active="menu">
     <Seo title="Güven ve Şikâyet Merkezi | OrtakSat" description="İnceleme kayıtları ve güvenli işlem bilgileri." noindex />
-    <View style={{ gap: 14 }}>
-      <MobileCard><Text style={{ color: mobile.ink, fontSize: 20, fontWeight: "700", marginBottom: 10 }}>Gerçek işlem geçmişine dayanan güven</Text><Text style={{ color: mobile.muted, lineHeight: 22 }}>Profil doluluğu, reddedilen başvuru veya açık şikâyet bir kullanıcıya risk puanı vermez. Doğrulanmış işlem karneleri hazır olduğunda satıcı, satış ortağı ve alıcı için ayrı gösterilir.</Text></MobileCard>
-      <TrustEntry />
+    <SetPage>
+      {/* Giriş: kart değil düz paragraf; büyük başlık kutusu yok. */}
+      <View style={{ gap: 6, marginTop: 10 }}>
+        <Text style={{ color: mobile.ink, fontSize: 16, fontWeight: "800" }}>Güven, gerçek işlem geçmişine dayanır</Text>
+        <Text style={{ color: mobile.muted, fontSize: 13, lineHeight: 19 }}>Profil doluluğu, reddedilen başvuru ya da açık şikâyet kimseye risk puanı vermez. Doğrulanmış işlem karneleri hazır olduğunda satıcı, ortak ve alıcı için ayrı gösterilir.</Text>
+      </View>
+      <View style={{ marginTop: 10 }}><TrustEntry /></View>
       {loadingAccount && <View style={{ alignItems: "center", paddingVertical: 18 }}><ActivityIndicator color={mobile.teal} accessibilityLabel="Kayıtlar yükleniyor" /></View>}
-      {!loadingAccount && !isAuthenticated && <MobileButton onPress={() => router.push("/auth?redirect=%2Ftrust")}>Kayıtlarım için giriş yap</MobileButton>}
-      {!loadingAccount && isAuthenticated && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <MobileChip label="Şikâyetlerim" icon="flag-outline" onPress={() => router.push("/reports")} />
-        <MobileChip label="Engellediklerim" icon="account-cancel-outline" onPress={() => router.push("/engellenenler" as never)} />
-        <MobileChip label="Destek taleplerim" icon="lifebuoy" onPress={() => router.push("/support")} />
-      </View>}
-      {!loadingAccount && isAuthenticated && <>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{[["all", "Tümü"], ["open", "Açık incelemeler"], ["resolved", "Sonuçlananlar"]].map(([key, label]) => <MobileChip key={key} label={label} selected={filter === key} onPress={() => setFilter(key)} />)}</View>
-        {!!error && <Text accessibilityRole="alert" style={{ color: "#A12639" }}>{error}</Text>}
-        {!visible.length && <MobileCard><Text style={{ color: mobile.muted }}>Bu görünümde inceleme kaydı bulunmuyor.</Text></MobileCard>}
-        {visible.map(r => <MobileCard key={r.id}><Text style={{ color: mobile.ink, fontWeight: "700", fontSize: 17 }}>{r.reason}</Text><Text style={{ color: mobile.muted, lineHeight: 22 }}>{r.details}</Text><Text style={{ color: mobile.teal }}>{statuses[r.status]} · {new Date(r.createdAt).toLocaleDateString("tr-TR")}</Text>{!!r.resolutionNote && <Text style={{ color: mobile.ink, lineHeight: 21 }}>Sonuç notu: {r.resolutionNote}</Text>}{r.listingId && findListing(r.listingId) && <MobileButton secondary onPress={() => router.push(`/listing/${r.listingId}`)}>İlanı incele</MobileButton>}{staff && <View style={{ gap: 8 }}>{(["reviewing", "resolved", "rejected"] as ModerationStatus[]).filter(s => s !== r.status).map(s => <MobileButton key={s} secondary disabled={!!busy} onPress={() => void change(r, s)}>{statuses[s]}</MobileButton>)}</View>}</MobileCard>)}
+      {!loadingAccount && !isAuthenticated && <View style={{ marginTop: 14 }}><SetButton primary icon="login" label="Kayıtlarım için giriş yap" onPress={() => router.push("/auth?redirect=%2Ftrust")} /></View>}
+      {!loadingAccount && isAuthenticated && <SetSection title="Kayıtlarım">
+        <SetRow first icon="flag-outline" label="Şikâyetlerim" detail="Gönderdiğin şikâyetler ve sonuçları" onPress={() => router.push("/reports")} />
+        <SetRow icon="account-cancel-outline" label="Engellediklerim" onPress={() => router.push("/engellenenler" as never)} />
+        <SetRow icon="headset" label="Destek taleplerim" onPress={() => router.push("/support")} />
+      </SetSection>}
+      {!loadingAccount && isAuthenticated && own.length > 0 && <>
+        <SetSection title="İnceleme kayıtları" right={<Text style={{ color: mobile.muted, fontSize: 12 }}>{own.length}</Text>}>
+          {own.length > 3 ? <SetBlock first style={{ paddingVertical: 10 }}><SetFilters items={[{ key: "all", label: "Tümü" }, { key: "open", label: "Süren", count: own.filter(r => ["open", "reviewing"].includes(r.status)).length }, { key: "resolved", label: "Sonuçlanan", count: own.filter(r => ["resolved", "rejected"].includes(r.status)).length }]} value={filter} onChange={setFilter} /></SetBlock> : null}
+          {!!error && <SetBlock><Text accessibilityRole="alert" style={{ color: "#B42318", fontSize: 13 }}>{error}</Text></SetBlock>}
+          {!visible.length && <SetBlock><Text style={ms.muted}>Bu görünümde kayıt yok.</Text></SetBlock>}
+          {visible.map((r, i) => <SetBlock key={r.id} first={own.length <= 3 && !i}>
+            <View style={{ alignItems: "flex-start", flexDirection: "row", gap: 8 }}><Text style={{ color: mobile.ink, flex: 1, fontSize: 14, fontWeight: "700" }}>{r.reason}</Text><SetBadge label={statuses[r.status]} tone={r.status === "resolved" ? "success" : r.status === "rejected" ? "muted" : r.status === "reviewing" ? "info" : "warning"} /></View>
+            {!!r.details && <Text style={{ color: "#5B6B82", fontSize: 13, lineHeight: 19 }}>{r.details}</Text>}
+            <Text style={{ color: mobile.muted, fontSize: 12 }}>{setStamp(r.createdAt, false)}{r.reportedUserId === currentUser.id && r.reporterId !== currentUser.id ? " · hakkında açılan kayıt" : ""}</Text>
+            {!!r.resolutionNote && <Text style={{ color: mobile.ink, fontSize: 13, lineHeight: 19 }}>Sonuç notu: {r.resolutionNote}</Text>}
+            {(r.listingId && findListing(r.listingId)) || staff ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {r.listingId && findListing(r.listingId) ? <SetButton icon="tag-outline" label="İlanı aç" onPress={() => router.push(`/listing/${r.listingId}`)} /> : null}
+              {staff ? (["reviewing", "resolved", "rejected"] as ModerationStatus[]).filter(s => s !== r.status).map(s => <SetButton key={s} label={statuses[s]} disabled={!!busy} onPress={() => void change(r, s)} />) : null}
+            </View> : null}
+          </SetBlock>)}
+        </SetSection>
       </>}
-      <MobileCard><Text style={{ color: mobile.ink, fontWeight: "700", marginBottom: 8 }}>Açık itiraz kesinleşmiş ihlal değildir</Text><Text style={{ color: mobile.muted, lineHeight: 22 }}>İnceleme sürecinde taraflara cevap hakkı tanınır. Alıcının satın almaktan vazgeçmesi tek başına olumsuz güven değerlendirmesi oluşturmaz.</Text></MobileCard>
-      <MobileButton secondary onPress={() => router.push("/guvenli-alisveris")}>Güvenli alışveriş rehberi</MobileButton>
-    </View>
+      <SetSection title="Bilgi" hint="Açık itiraz kesinleşmiş ihlal değildir: inceleme sürecinde taraflara cevap hakkı tanınır. Alıcının vazgeçmesi tek başına olumsuz değerlendirme oluşturmaz.">
+        <SetRow first icon="shield-check-outline" label="Güvenli alışveriş rehberi" detail="Kapora, sahte dekont ve dolandırıcılığa karşı" onPress={() => router.push("/guvenli-alisveris")} />
+      </SetSection>
+    </SetPage>
   </TrustPage>;
 }

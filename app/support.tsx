@@ -1,20 +1,31 @@
 import {useUnsavedForm} from "@/lib/use-unsaved-form";
 import { useCallback, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { AuthRequired } from "@/components/auth-gate";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { MobileBottomNav, MobileButton, MobileCard, MobileChip, MobileField, MobileScreen, MobileSelect, mobile, ms } from "@/components/mobile/ui";
 import { supabase } from "@/lib/supabase";
 import { useStore } from "@/lib/use-store";
+import { useIsWideWeb } from "@/lib/layout";
 import { showToast } from "@/lib/toast";
 import { makeUuid } from "@/lib/live-service";
 import { uploadEvidence, type EvidencePhoto } from "@/lib/mobile-evidence";
 import { EvidenceGallery, EvidencePicker } from "@/components/mobile/evidence";
 import { SupportThread, type SupportReplyDraft } from "@/components/mobile/support-thread";
+import { SetBadge, SetButton, SetFilters, SetPage, SetSection, setStamp, type SetTone } from "@/components/settings-kit";
+import { MaterialCommunityIcons as Icon } from "@/components/icons";
 
 type Ticket = { id: string; subject: string; message: string; status: string; created_at: string; updated_at: string; attachments?:string[]; category?:string; answered?:boolean };
 const groups = [{ key: "all", label: "Tümü" }, { key: "open", label: "Açık" }, { key: "answered", label: "Yanıtlandı" }, { key: "reviewing", label: "İnceleniyor" }, { key: "completed", label: "Tamamlandı" }, { key: "rejected", label: "Reddedildi" }];
+/** Durum rozeti: yanıtlanmış açık talep "Yanıtlandı" (yeşil değil mavi: hâlâ açık). */
+function ticketLook(t: Ticket): { label: string; tone: SetTone } {
+  if (t.answered && ["open", "reviewing"].includes(t.status)) return { label: "Yanıtlandı", tone: "info" };
+  if (t.status === "completed") return { label: "Tamamlandı", tone: "success" };
+  if (t.status === "rejected") return { label: "Reddedildi", tone: "muted" };
+  if (t.status === "reviewing") return { label: "İnceleniyor", tone: "warning" };
+  return { label: "Açık", tone: "warning" };
+}
 const categories = ["Hesap ve Giriş Sorunları", "İlan Verme ve Düzenleme", "Ortaklık Sistemi", "Mesajlaşma", "Ödeme, Kargo ve Teslimat", "Güvenlik ve Şikayet", "Teknik Hata", "Diğer"];
 export default function SupportScreen() {
   const store = useStore();
@@ -23,7 +34,7 @@ export default function SupportScreen() {
   return <SupportTickets key={store.currentUser.id} />;
 }
 function SupportTickets() {
-  const store = useStore();
+  const store = useStore(), wide = useIsWideWeb();
   const [tickets, setTickets] = useState<Ticket[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [group, setGroup] = useState("all"), [counts, setCounts] = useState<Record<string, number>>({});
   const [form, setForm] = useState(false), [expanded, setExpanded] = useState<string | null>(null), [hasMore, setHasMore] = useState(false);
@@ -82,14 +93,28 @@ function SupportTickets() {
       setForm(false); setSubject(""); setMessage(""); setCategory(""); setPhotos([]); uploaded.current.clear(); ticketId.current=makeUuid(); showToast("Destek talebin gönderildi."); await load();
     } catch { setError("Talep gönderilemedi. Yazdıkların korunuyor; tekrar dene."); } finally { locked.current = false; setSending(false); }
   }
-  return <MobileScreen title={form ? "Destek Talebi Oluştur" : "Destek Taleplerim"} onBack={form ? () => { if (!sending) { setForm(false); setError(""); } } : undefined} right={!form ? <MobileChip label="Yeni Talep" icon="plus" onPress={() => { setForm(true); setError(""); }} /> : undefined} bottom={<MobileBottomNav active="profile" />}>
+  return <MobileScreen title={form ? "Destek Talebi Oluştur" : "Destek Taleplerim"} onBack={form ? () => { if (!sending) { setForm(false); setError(""); } } : undefined} right={!form ? <MobileChip label="Yeni Talep" icon="plus" onPress={() => { setForm(true); setError(""); }} /> : undefined} headerShown={wide} bottom={wide ? undefined : <MobileBottomNav active="profile" />}>
     {form ? <><MobileCard style={{ backgroundColor: "#EFF2FC" }}><Text style={ms.section}>Sorununu bize ilet</Text><Text style={ms.muted}>Yaşadığın sorunu açık ve detaylı yaz. Ödeme ve teslimat alıcı ile satıcı arasında gerçekleşir.</Text></MobileCard><View style={{ gap: 18, marginTop: 8 }}><MobileSelect label="Talep Kategorisi *" value={category} options={categories} onChange={setCategory} /><MobileField label="Konu Başlığı" required value={subject} onChange={setSubject} maxLength={100} /><MobileField label="Açıklama" required value={message} onChange={setMessage} multiline maxLength={1000} /><EvidencePicker photos={photos} onChange={setPhotos} disabled={sending}/>{error ? <Text accessibilityRole="alert" style={ms.error}>{error}</Text> : null}<MobileButton icon="send" disabled={sending} onPress={() => void send()}>{sending ? "Gönderiliyor…" : "Talebi Gönder"}</MobileButton></View></> : <>
-      <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 12 }}>{groups.map(g => <MobileChip key={g.key} label={`${g.label} (${loading ? "…" : counts[g.key] ?? "…"})`} selected={group === g.key} onPress={() => setGroup(g.key)} />)}</ScrollView>
-      {error ? <MobileCard><Text accessibilityRole="alert" style={ms.error}>{error}</Text><MobileButton secondary onPress={() => void load()}>Tekrar Dene</MobileButton></MobileCard> : null}
-      {loading && <Text style={ms.muted}>Taleplerin yükleniyor…</Text>}
-      {!loading && !error && !tickets.length && <MobileCard><Text style={ms.section}>Bu durumda destek talebin yok</Text><Text style={ms.muted}>Yeni Talep düğmesiyle yaşadığın sorunu bize iletebilirsin.</Text></MobileCard>}
-      {tickets.map(ticket => <MobileCard key={ticket.id}><Pressable accessibilityRole="button" accessibilityLabel={ticket.subject} accessibilityState={{ expanded: expanded === ticket.id }} onPress={() => setExpanded(expanded === ticket.id ? null : ticket.id)}><View style={ms.row}><Text style={[ms.section, { flex: 1 }]}>{ticket.subject}</Text><Text style={{ color: ticket.status === "completed" ? "#078C5C" : mobile.teal, fontSize: 11 }}>{ticket.answered&&["open","reviewing"].includes(ticket.status)?"Yanıtlandı":groups.find(g => g.key === ticket.status)?.label || ticket.status}</Text></View><Text style={[ms.muted, { marginTop: 7 }]}>{new Date(ticket.created_at).toLocaleString("tr-TR")}</Text><Text style={{ color: mobile.muted, fontSize: 10, marginTop: 4 }}>Talep No: {ticket.id}</Text></Pressable>{expanded === ticket.id && <View style={{ gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: mobile.line }}><Text style={{ color: mobile.ink, lineHeight: 21, fontSize: 13 }}>{ticket.message}</Text><EvidenceGallery paths={ticket.attachments||[]}/><Text style={ms.muted}>Son güncelleme: {new Date(ticket.updated_at).toLocaleString("tr-TR")}</Text><SupportThread draft={replyDraft(ticket.id)} onDraftChange={()=>redrawDrafts(v=>v+1)} ticketId={ticket.id} closed={["completed","rejected"].includes(ticket.status)} onSent={()=>void load()}/></View>}</MobileCard>)}
-      {hasMore && <MobileButton secondary onPress={() => void more()}>Diğer Talepleri Göster</MobileButton>}
+      <SetPage>
+      <SetFilters items={groups.map(g => ({ key: g.key, label: g.label, count: loading ? undefined : counts[g.key] ?? 0 }))} value={group} onChange={setGroup} />
+      {error ? <View style={{ backgroundColor: "#FDECEA", borderRadius: 10, gap: 8, marginTop: 12, padding: 12 }}><Text accessibilityRole="alert" style={{ color: "#B42318", fontSize: 13, fontWeight: "600" }}>{error}</Text><SetButton icon="refresh" label="Tekrar dene" onPress={() => void load()} /></View> : null}
+      {loading && <Text style={[ms.muted, { paddingVertical: 16 }]}>Taleplerin yükleniyor…</Text>}
+      {!loading && !error && !tickets.length && <View style={{ alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 36 }}><Icon name="headset" size={30} color="#98A2B3" /><Text style={{ color: mobile.ink, fontSize: 15, fontWeight: "800" }}>{group === "all" ? "Henüz destek talebin yok" : "Bu durumda talebin yok"}</Text><Text style={[ms.muted, { textAlign: "center" }]}>Bir sorun yaşarsan “Yeni Talep” ile bize yaz; yanıtı burada görürsün.</Text></View>}
+      {tickets.length > 0 && <SetSection style={{ marginTop: 12 }}>
+      {tickets.map((ticket, i) => { const st = ticketLook(ticket); const open = expanded === ticket.id; return <View key={ticket.id} style={{ borderTopColor: "#E9EDF3", borderTopWidth: i ? 1 : 0 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={ticket.subject} accessibilityState={{ expanded: open }} onPress={() => setExpanded(open ? null : ticket.id)} style={({ pressed }) => ({ backgroundColor: pressed ? "#F5F8FD" : "#FFFFFF", flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 12 })}>
+          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+            <View style={{ alignItems: "flex-start", flexDirection: "row", gap: 8 }}><Text numberOfLines={open ? undefined : 1} style={{ color: mobile.ink, flex: 1, fontSize: 14, fontWeight: "700" }}>{ticket.subject}</Text><SetBadge label={st.label} tone={st.tone} /></View>
+            <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12 }}>{[setStamp(ticket.created_at), ticket.category, `#${ticket.id.slice(0, 8)}`].filter(Boolean).join(" · ")}</Text>
+            {!open ? <Text numberOfLines={1} style={{ color: "#5B6B82", fontSize: 12.5 }}>{ticket.message}</Text> : null}
+          </View>
+          <Icon name={open ? "chevron-up" : "chevron-down"} size={18} color="#A0AABA" />
+        </Pressable>
+        {open && <View style={{ gap: 10, paddingBottom: 14, paddingHorizontal: 14 }}><Text selectable style={{ color: mobile.ink, fontSize: 13.5, lineHeight: 20 }}>{ticket.message}</Text><EvidenceGallery paths={ticket.attachments||[]}/><Text style={{ color: mobile.muted, fontSize: 11.5 }}>Son güncelleme: {setStamp(ticket.updated_at)} · Talep no: <Text selectable>{ticket.id}</Text></Text><SupportThread draft={replyDraft(ticket.id)} onDraftChange={()=>redrawDrafts(v=>v+1)} ticketId={ticket.id} closed={["completed","rejected"].includes(ticket.status)} onSent={()=>void load()}/></View>}
+      </View>; })}
+      </SetSection>}
+      {hasMore && <View style={{ alignItems: "center", marginTop: 12 }}><SetButton label="Daha fazla göster" onPress={() => void more()} /></View>}
+      </SetPage>
     </>}
   </MobileScreen>;
 }

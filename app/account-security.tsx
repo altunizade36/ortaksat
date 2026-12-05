@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from "react";
-import { Platform, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AuthRequired } from "@/components/auth-gate";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { PasswordStrengthMeter } from "@/components/password-strength-meter";
-import { MobileBottomNav, MobileButton, MobileCard, MobileScreen, mobile, ms } from "@/components/mobile/ui";
+import { MobileBottomNav, MobileScreen, ms } from "@/components/mobile/ui";
+import { SetBlock, SetButton, SetPage, SetRow, SetSection } from "@/components/settings-kit";
+import { MaterialCommunityIcons as Icon } from "@/components/icons";
+import { shortDate } from "@/lib/locale";
 import { useIsWideWeb } from "@/lib/layout";
 import { useStore } from "@/lib/use-store";
 import { supabase } from "@/lib/supabase";
@@ -63,26 +66,54 @@ function Security() {
       setMessage(data.user?.new_email ? "E-posta değişikliği için mevcut ve yeni adresine gelen doğrulama adımlarını tamamla. Ardından hesap bilgilerini yenile." : "Hesabının e-posta bilgisi güncellendi.");
     });
   }
-  function passwordField(label: string, value: string, change: (v: string) => void, fresh = false) { return <View style={{ gap: 6 }}><Text style={ms.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={change} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={fresh ? "new-password" : "current-password"} maxLength={72} style={[ms.input, inputFont]}/></View>; }
+  function passwordField(label: string, value: string, change: (v: string) => void, fresh = false) { return <View key={label} style={{ gap: 6 }}><Text style={ms.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={change} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={fresh ? "new-password" : "current-password"} maxLength={72} style={[ms.input, inputFont]}/></View>; }
+  const social = providers !== null && !passwordIdentity && providers.some(p => p !== "email");
+  const signOutAll = () => Alert.alert("Tüm Cihazlardan Çıkış", "Bu cihaz dahil tüm hesap oturumlarını kapatma işlemi başlatılsın mı? Bazı mevcut erişimlerin kapanması süre alabilir.", [{ text: "Vazgeç", style: "cancel" }, { text: "Çıkış Yap", onPress: () => void run(async () => { if (!await store.signOutAllDevices()) throw Error("Tüm oturumlar kapatılamadı. Tekrar dene."); allowLeave(); router.replace("/auth"); }) }]);
   return <MobileScreen title="Hesap Güvenliği" headerShown={wide} bottom={wide ? undefined : <MobileBottomNav active="profile"/>}>
-    {/* Tablet/masaüstünde form kenardan kenara gerilmesin: okunur genişlikte ortala. */}
-    <View style={{ alignSelf: "center", maxWidth: 760, width: "100%" }}>
-    <MobileCard><Text style={ms.section}>E-posta Adresin</Text><Text selectable style={ms.muted}>{email || "Yüklenemedi"}</Text>{pendingEmail ? <Text selectable style={{ color: mobile.teal, fontSize: 12, lineHeight: 18 }}>Doğrulama bekleyen adres: {pendingEmail}</Text> : null}<MobileButton secondary disabled={busy} onPress={() => setRetry(v => v + 1)}>Hesap Bilgilerini Yenile</MobileButton></MobileCard>
-    {/* ŞİFRESİZ HESAP (yalnız Google/Apple ile giriş): eskiden üç form da çiziliyor, "Şifreyi Güncelle" hep pasif
-        duruyordu — kullanıcı çalışmayan alanları dolduruyordu. Bu hesaplarda şifre ve e-posta giriş sağlayıcısında
-        yönetilir; onun yerine tek açıklama kartı gösterilir. */}
-    {providers !== null && !passwordIdentity && providers.some(p => p !== "email") ? <MobileCard style={{ backgroundColor: mobile.tealSoft }}>
-      <Text style={ms.section}>Giriş Yöntemin: {providerLabel(providers)}</Text>
-      <Text style={ms.muted}>Bu hesapta OrtakSat şifresi yok; {providerLabel(providers)} hesabınla giriş yapıyorsun. Şifren, iki adımlı doğrulaman ve e-posta adresin o hesabın güvenlik ayarlarından yönetilir. Tanımadığın bir giriş görürsen aşağıdan tüm cihazlardan çıkış yap.</Text>
-    </MobileCard> : null}
+    <SetPage>
+    {error ? <View style={{ backgroundColor: "#FDECEA", borderRadius: 10, marginTop: 10, padding: 12 }}><Text accessibilityRole="alert" style={{ color: "#B42318", fontSize: 13, fontWeight: "600", lineHeight: 18 }}>{error}</Text></View> : null}
+    {message ? <View style={{ backgroundColor: "#E7F6EC", borderRadius: 10, marginTop: 10, padding: 12 }}><Text accessibilityRole="alert" style={{ color: "#0F7A3D", fontSize: 13, fontWeight: "600", lineHeight: 18 }}>{message}</Text></View> : null}
+
+    <SetSection title="Giriş bilgileri">
+      <SetRow first icon="email-outline" label={email || (loading ? "Yükleniyor…" : "Adres yüklenemedi")} detail={pendingEmail ? `Doğrulama bekleyen: ${pendingEmail}` : "Giriş e-postan · profilinde görünmez"} right={<Pressable accessibilityRole="button" accessibilityLabel="Hesap bilgilerini yenile" disabled={busy} onPress={() => setRetry(v => v + 1)} hitSlop={8}><Icon name="refresh" size={19} color="#5B6B82"/></Pressable>} />
+      {/* ŞİFRESİZ HESAP (yalnız Google/Apple): şifre/e-posta formları yerine tek açıklama (çalışmayan alan doldurtma). */}
+      {social ? <SetRow icon={providers!.includes("apple") ? "apple" : "google"} label={`${providerLabel(providers!)} ile giriş`} detail={`Bu hesapta OrtakSat şifresi yok; şifren ve iki adımlı doğrulaman ${providerLabel(providers!)} hesabından yönetilir.`} /> : null}
+    </SetSection>
+
     {passwordIdentity ? <>
-    <MobileCard><Text style={ms.section}>Mevcut Şifreyle Doğrula</Text><Text style={ms.muted}>Şifre ve e-posta değişikliği öncesinde mevcut şifren doğrulanır.</Text>{passwordField("Mevcut Şifre", current, setCurrent)}</MobileCard>
-    <MobileCard><Text style={ms.section}>Şifreni Değiştir</Text>{passwordField("Yeni Şifre", password, setPassword, true)}<PasswordStrengthMeter password={password}/>{passwordField("Yeni Şifre Tekrar", repeat, setRepeat, true)}<MobileButton disabled={busy || !passwordIdentity} onPress={() => void savePassword()}>{busy ? "İşlem Sürüyor…" : "Şifreyi Güncelle"}</MobileButton></MobileCard>
-    <MobileCard><Text style={ms.section}>E-posta Adresini Değiştir</Text><View style={{ gap: 6 }}><Text style={ms.label}>Yeni E-posta</Text><TextInput accessibilityLabel="Yeni E-posta" value={nextEmail} onChangeText={setNextEmail} keyboardType="email-address" inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254} style={[ms.input, inputFont]}/></View><Text style={ms.muted}>Doğrulama tamamlanmadan adres değişmiş olarak gösterilmez. E-posta adresin herkese açık profilinde yayınlanmaz.</Text><MobileButton secondary disabled={busy || !email} onPress={() => Alert.alert("E-posta Değişikliği", "Yeni adres için doğrulama işlemi başlatılsın mı?", [{ text: "Vazgeç", style: "cancel" }, { text: "Başlat", onPress: () => void saveEmail() }])}>E-posta Değişikliğini Başlat</MobileButton></MobileCard>
+    <SetSection title="Şifreni değiştir" hint="Şifre ve e-posta değişikliğinden önce mevcut şifren doğrulanır.">
+      <SetBlock first>
+        {passwordField("Mevcut şifre", current, setCurrent)}
+        {passwordField("Yeni şifre", password, setPassword, true)}
+        {password ? <PasswordStrengthMeter password={password}/> : null}
+        {passwordField("Yeni şifre (tekrar)", repeat, setRepeat, true)}
+        <SetButton primary label={busy ? "Kaydediliyor…" : "Şifreyi güncelle"} disabled={busy || !current || !password || !repeat} onPress={() => void savePassword()} />
+      </SetBlock>
+    </SetSection>
+    <SetSection title="E-posta adresini değiştir" hint="Doğrulama tamamlanmadan adres değişmiş görünmez. Değişiklik için yukarıya mevcut şifreni de yaz.">
+      <SetBlock first>
+        <View style={{ gap: 6 }}><Text style={ms.label}>Yeni e-posta</Text><TextInput accessibilityLabel="Yeni E-posta" value={nextEmail} onChangeText={setNextEmail} keyboardType="email-address" inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254} style={[ms.input, inputFont]}/></View>
+        <SetButton label="Doğrulama bağlantısı gönder" disabled={busy || !email || !nextEmail.trim()} onPress={() => Alert.alert("E-posta Değişikliği", "Yeni adres için doğrulama işlemi başlatılsın mı?", [{ text: "Vazgeç", style: "cancel" }, { text: "Başlat", onPress: () => void saveEmail() }])} />
+      </SetBlock>
+    </SetSection>
     </> : null}
-    {error ? <MobileCard><Text accessibilityRole="alert" style={ms.error}>{error}</Text></MobileCard> : null}{message ? <MobileCard><Text accessibilityRole="alert" style={{ color: mobile.teal, fontSize: 13, lineHeight: 19 }}>{message}</Text></MobileCard> : null}
-    <MobileCard><Text style={ms.section}>Giriş Geçmişin</Text><Text style={ms.muted}>Son 30 giriş ve hesap olayı. Bu liste aktif cihaz oturumlarının listesi değildir.</Text>{loading && <Text style={ms.muted}>Yükleniyor…</Text>}{historyError ? <><Text style={ms.error}>Giriş geçmişi yüklenemedi.</Text><MobileButton secondary onPress={() => setRetry(v => v + 1)}>Geçmişi Tekrar Yükle</MobileButton></> : history.map(event => <View key={event.id} style={{ gap: 4, borderBottomWidth: 1, borderColor: mobile.line, paddingVertical: 10 }}><Text style={ms.label}>{actionLabel(event.action)}</Text><Text style={ms.muted}>{event.browser} · {event.os}</Text><Text style={ms.muted}>{new Date(event.when).toLocaleString("tr-TR")}</Text></View>)}{!loading && !historyError && !history.length && <Text style={ms.muted}>Kaydedilmiş giriş olayı bulunmuyor.</Text>}</MobileCard>
-    <View style={{ gap: 12, marginVertical: 14 }}><MobileButton secondary disabled={busy} onPress={() => Alert.alert("Tüm Cihazlardan Çıkış", "Bu cihaz dahil tüm hesap oturumlarını kapatma işlemi başlatılsın mı? Bazı mevcut erişimlerin kapanması süre alabilir.", [{ text: "Vazgeç", style: "cancel" }, { text: "Çıkış Yap", onPress: () => void run(async () => { if (!await store.signOutAllDevices()) throw Error("Tüm oturumlar kapatılamadı. Tekrar dene."); allowLeave(); router.replace("/auth"); }) }])}>Tüm Cihazlardan Çıkış Yap</MobileButton><MobileButton secondary onPress={() => router.push("/engellenenler")}>Engellediğim Kullanıcılar</MobileButton><MobileButton secondary icon="trash-can-outline" onPress={() => router.push("/hesap-silme" as never)}>Hesabımı Sil</MobileButton></View>
-    </View>
+
+    <SetSection title="Giriş geçmişi" hint="Son 30 giriş ve hesap olayı. Bu liste etkin oturumların listesi değildir.">
+      {loading ? <SetBlock first><Text style={ms.muted}>Yükleniyor…</Text></SetBlock> : historyError ? <SetBlock first><Text style={ms.error}>Giriş geçmişi yüklenemedi.</Text><SetButton icon="refresh" label="Tekrar dene" onPress={() => setRetry(v => v + 1)} /></SetBlock> : !history.length ? <SetBlock first><Text style={ms.muted}>Kaydedilmiş giriş olayı yok.</Text></SetBlock> : history.map((event, i) => <SetRow key={event.id} first={!i} icon={/out|çıkış/i.test(event.action) ? "logout" : "login"} label={actionLabel(event.action)} detail={[event.browser, event.os].filter(Boolean).join(" · ")} value={stamp(event.when)} />)}
+    </SetSection>
+
+    <SetSection title="Oturum ve hesap">
+      <SetRow first icon="cellphone-off" label="Tüm cihazlardan çıkış yap" detail="Tanımadığın bir giriş görürsen kullan" chevron={false} onPress={busy ? undefined : signOutAll} />
+      <SetRow icon="account-cancel-outline" label="Engellediğim kullanıcılar" onPress={() => router.push("/engellenenler")} />
+      <SetRow danger icon="trash-can-outline" label="Hesabımı sil" detail="30 gün içinde geri alabilirsin" onPress={() => router.push("/hesap-silme" as never)} />
+    </SetSection>
+    </SetPage>
   </MobileScreen>;
+}
+
+/** "05 Ara 14:32" — toLocaleString Android/Hermes'te yavaş; elle biçimlenir. */
+function stamp(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${shortDate(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

@@ -1,23 +1,19 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Share, Switch, Text, View } from "react-native";
+import { Platform, Pressable, Share, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { MaterialCommunityIcons as Icon } from "@/components/icons";
-import { colors } from "@/components/colors";
 import { UserAvatar } from "@/components/user-avatar";
 import { AuthRequired } from "@/components/auth-gate";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { INTRO_SOUND_ENABLED, INTRO_SOUND_OFF_KEY } from "@/components/intro-splash";
-import { MobileBottomNav, MobileButton, MobileCard, MobileScreen, mobile, ms, type MobileIcon } from "@/components/mobile/ui";
+import { MobileBottomNav, MobileScreen, mobile } from "@/components/mobile/ui";
+import { SetButton, SetPage, SetRow, SetSection, SetToggle } from "@/components/settings-kit";
 import { useStore } from "@/lib/use-store";
 import { useIsWideWeb } from "@/lib/layout";
 import { showToast } from "@/lib/toast";
 import { Alert } from "@/lib/alert";
 
-// RN-web Switch: açıkken başparmak rengi `thumbColor`'ı DEĞİL `activeThumbColor`'ı kullanır;
-// verilmezse varsayılan #009688 (turkuaz) çıkar. Web'e özel prop → tip dışı yayılır.
-const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: "#FFFFFF" } as object) : {};
 const APP_VERSION = Constants.expoConfig?.version ?? "";
 
 export default function AccountSettingsScreen() {
@@ -37,7 +33,6 @@ function AccountSettings() {
   const [introSound, setIntroSound] = useState(true);
   useEffect(() => { void AsyncStorage.getItem(INTRO_SOUND_OFF_KEY).then((value) => setIntroSound(value !== "1")).catch(() => {}); }, []);
   const advanced = (section: string) => router.push({ pathname: "/profile-edit", params: { view: "advanced", section } } as never);
-  const row = (label: string, detail: string, icon: MobileIcon, action: () => void, danger = false, last = false) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={action} style={[ms.row, { minHeight: 63, borderBottomWidth: last ? 0 : 1, borderColor: mobile.line }]}><Icon name={icon} size={23} color={danger ? colors.accent : mobile.ink} /><View style={{ flex: 1, gap: 3, minWidth: 0 }}><Text style={{ color: danger ? colors.accent : mobile.ink, fontWeight: "600", fontSize: 14 }}>{label}</Text><Text style={ms.muted}>{detail}</Text></View><Icon name="chevron-right" size={20} color={mobile.muted} /></Pressable>;
   async function email(next: boolean) { if (busy) return; setBusy(true); try { if (!await store.setEmailNotifications(next)) showToast("Bildirim tercihi kaydedilemedi. Tekrar dene."); } catch { showToast("Bildirim tercihi kaydedilemedi."); } finally { setBusy(false); } }
   // Aktiflik göstergesi ("Bugün aktif" / "Bu hafta aktif"): sunucu profile_activity, hideActivity=true ise boş döner.
   const [activityBusy, setActivityBusy] = useState(false);
@@ -54,34 +49,61 @@ function AccountSettings() {
     try { await store.signOut(); router.replace("/auth"); }
     catch { showToast("Çıkış yapılamadı. Tekrar dene."); setSigningOut(false); }
   }
+  const since = user.createdAt ? (() => { const d = new Date(user.createdAt); return Number.isNaN(d.getTime()) ? "" : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; })() : "";
+  const meta = [user.city, since ? `Üye: ${since}` : ""].filter(Boolean).join(" · ");
+  const blocked = store.blockedUserIds.length;
   return <MobileScreen title="Hesap Ayarları" headerShown={wide} bottom={wide ? undefined : <MobileBottomNav active="profile" />}>
-    {/* Tablet/masaüstünde satırlar kenardan kenara gerilmesin: okunur genişlikte ortala. */}
-    <View style={{ alignSelf: "center", maxWidth: 760, width: "100%" }}>
-    <MobileCard><View style={ms.row}><UserAvatar uri={user.avatar} size={70} /><View style={{ flex: 1, gap: 5, minWidth: 0 }}><Text numberOfLines={2} style={ms.section}>{user.name}</Text>{user.city ? <Text style={ms.muted}>⌖ {user.city}</Text> : null}{user.createdAt ? <Text style={ms.muted}>Üyelik: {new Date(user.createdAt).toLocaleDateString("tr-TR")}</Text> : null}</View></View><MobileButton secondary icon="pencil" onPress={() => router.push("/profile-edit")}>Profili Düzenle</MobileButton></MobileCard>
-    <Text style={[ms.section, { marginVertical: 10 }]}>Hesap İşlemleri</Text><MobileCard>
-      {row("Kişisel Bilgiler", "Ad, telefon, fotoğraf ve hakkında", "account-outline", () => router.push("/profile-edit"))}
-      {row("Şifre Değiştir", "Hesap şifreni güvenle güncelle", "lock-outline", () => router.push("/account-security" as never))}
-      {row("Doğrulama İşlemleri", user.verifiedIdentity ? "Kimliğin doğrulanmış durumda" : "Doğrulama durumunu ve başvurunu yönet", "shield-check-outline", () => advanced("verification"))}
-      {row("Mağaza ve Uzmanlık", "Mağaza bilgileri ve uzmanlık alanları", "storefront-outline", () => advanced("store"))}
-      {row("Kurumsal Hesap Bilgileri", "İşletme bilgilerin ya da kurumsal hesaba geçiş", "domain", () => router.push("/kurumsal-bilgiler" as never), false, true)}
-    </MobileCard>
-    <Text style={[ms.section, { marginVertical: 10 }]}>Bildirim Ayarları</Text><MobileCard><View style={[ms.row, { borderBottomWidth: 1, borderColor: mobile.line, minHeight: 63 }]}><Icon name="email-outline" size={23} color={mobile.ink} /><View style={{ flex: 1, gap: 3, minWidth: 0 }}><Text style={{ color: mobile.ink, fontWeight: "600", fontSize: 14 }}>E-posta Bildirimleri</Text><Text style={ms.muted}>Hesabının e-posta bildirim tercihi</Text></View><Switch accessibilityLabel="E-posta Bildirimleri" disabled={busy} value={user.emailNotifications ?? true} onValueChange={value => void email(value)} trackColor={{ false: colors.line, true: mobile.teal }} thumbColor="#FFFFFF" {...webSwitchProps} /></View>{row("Bildirim ve Uygulama Tercihleri", "Mesaj, ortaklık, ilan ve sistem bildirimleri", "bell-outline", () => router.push("/notification-settings" as never), false, true)}{Platform.OS !== "web" && INTRO_SOUND_ENABLED ? <View style={[ms.row, { borderTopWidth: 1, borderColor: mobile.line, minHeight: 63 }]}><Icon name="music-note-outline" size={23} color={mobile.ink} /><View style={{ flex: 1, gap: 3, minWidth: 0 }}><Text style={{ color: mobile.ink, fontWeight: "600", fontSize: 14 }}>Açılış Sesi</Text><Text style={ms.muted}>Uygulama açılırken kısa melodi çalsın</Text></View><Switch accessibilityLabel="Açılış Sesi" value={introSound} onValueChange={(value) => { setIntroSound(value); void AsyncStorage.setItem(INTRO_SOUND_OFF_KEY, value ? "0" : "1").catch(() => {}); }} trackColor={{ false: colors.line, true: mobile.teal }} thumbColor="#FFFFFF" /></View> : null}</MobileCard>
-    <Text style={[ms.section, { marginVertical: 10 }]}>Gizlilik ve Güvenlik</Text><MobileCard>
-      <View style={[ms.row, { borderBottomWidth: 1, borderColor: mobile.line, minHeight: 63 }]}><Icon name="clock-outline" size={23} color={mobile.ink} /><View style={{ flex: 1, gap: 3, minWidth: 0 }}><Text style={{ color: mobile.ink, fontWeight: "600", fontSize: 14 }}>Aktiflik Durumunu Göster</Text><Text style={ms.muted}>Profilinde ve mağazanda "Bugün aktif" bilgisi görünsün</Text></View><Switch accessibilityLabel="Aktiflik Durumunu Göster" disabled={activityBusy} value={showActivity} onValueChange={value => void activity(value)} trackColor={{ false: colors.line, true: mobile.teal }} thumbColor="#FFFFFF" {...webSwitchProps} /></View>
-      {row("Engellediğim Kullanıcılar", `${store.blockedUserIds.length} engellenen kullanıcı`, "account-cancel-outline", () => router.push("/engellenenler"))}
-      {row("Hesap Güvenliği", "Giriş geçmişi, şifre ve oturum işlemleri", "shield-lock-outline", () => router.push("/account-security" as never))}
-      {row("Verilerim ve Yasal Metinler", "Gizlilik metinleri ve veri talepleri", "file-document-outline", () => router.push("/legal"), false, true)}
-    </MobileCard>
-    <Text style={[ms.section, { marginVertical: 10 }]}>Diğer</Text><MobileCard>
-      {row("Yardım Merkezi", "Sık sorulan sorular ve destek", "help-circle-outline", () => router.push("/sss"))}
-      {row("Destek Taleplerim", "Taleplerini ve durumlarını takip et", "headset", () => router.push("/support"))}
-      {row("Şikâyetlerim", "Gönderdiğin şikâyetlerin durumunu takip et", "flag-outline", () => router.push("/reports" as never))}
-      {row("Kullanım Koşulları", "Şartlar ve politikalar", "file-outline", () => router.push("/kullanim-sartlari"))}
-      {row("İletişim", "Bize destek@ortaksat.com adresinden ulaş", "email-outline", () => router.push("/iletisim"))}
-      {row("Hakkımızda", APP_VERSION ? `OrtakSat sürüm ${APP_VERSION}` : "OrtakSat nedir, nasıl çalışır", "information-outline", () => router.push("/hakkimizda"))}
-      {row("OrtakSat'ı Paylaş", "Tanıdıklarına OrtakSat'ı öner", "share-variant-outline", () => void shareApp())}
-      {row("Hesaptan Çıkış Yap", signingOut ? "Çıkış yapılıyor…" : "Bu cihazdaki oturumu kapat", "logout", () => Alert.alert("Çıkış Yap", "Bu cihazdaki oturum kapatılsın mı?", [{ text: "Vazgeç", style: "cancel" }, { text: "Çıkış Yap", style: "destructive", onPress: () => void signOut() }]), false, true)}
-    </MobileCard><MobileCard style={{ borderColor: colors.accentSoft, backgroundColor: "#FFF7F8" }}>{row("Hesabımı Sil", "Hesabını ve kişisel verilerini sil; 30 gün içinde geri alabilirsin", "trash-can-outline", () => router.push("/hesap-silme" as never), true, true)}</MobileCard>
-    </View>
+    <SetPage>
+    {/* Profil özeti: tek satır, küçük "Düzenle" (tam genişlik düğme ve kart-içi-kart yok). */}
+    <Pressable accessibilityRole="link" accessibilityLabel="Profilimi gör" onPress={() => router.push(`/store/${user.id}` as never)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? "#F5F8FD" : "#FFFFFF", borderColor: "#E9EDF3", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, marginTop: 8, padding: 14 })}>
+      <UserAvatar uri={user.avatar} name={user.name} size={52} />
+      <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: mobile.ink, fontSize: 16, fontWeight: "800" }}>{user.name}</Text>
+        {meta ? <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12.5 }}>{meta}</Text> : null}
+        <Text style={{ color: mobile.teal, fontSize: 12.5, fontWeight: "700" }}>Profilimi gör</Text>
+      </View>
+      <SetButton icon="pencil-outline" label="Düzenle" onPress={() => router.push("/profile-edit")} />
+    </Pressable>
+
+    <SetSection title="Hesap">
+      <SetRow first icon="account-outline" label="Kişisel bilgiler" detail="Ad, telefon, fotoğraf ve hakkında" onPress={() => router.push("/profile-edit")} />
+      <SetRow icon="shield-lock-outline" label="Şifre ve güvenlik" detail="Şifre, e-posta, giriş geçmişi ve oturumlar" onPress={() => router.push("/account-security" as never)} />
+      <SetRow icon="check-decagram-outline" label="Doğrulama" detail={user.verifiedIdentity ? "Kimliğin doğrulandı" : "Kimlik ve telefon doğrulaması"} onPress={() => advanced("verification")} />
+      <SetRow icon="storefront-outline" label="Mağaza ve uzmanlık" detail="Mağaza bilgileri ve uzmanlık alanları" onPress={() => advanced("store")} />
+      <SetRow icon="domain" label="Kurumsal hesap" detail="İşletme bilgilerin ya da kurumsal hesaba geçiş" onPress={() => router.push("/kurumsal-bilgiler" as never)} />
+    </SetSection>
+
+    <SetSection title="Bildirimler">
+      <SetToggle first icon="email-outline" label="E-posta bildirimleri" detail="Önemli gelişmeler e-postana da gelsin" disabled={busy} value={user.emailNotifications ?? true} onChange={value => void email(value)} />
+      <SetRow icon="bell-outline" label="Bildirim tercihleri" detail="Mesaj, ortaklık, ilan ve sistem bildirimleri" onPress={() => router.push("/notification-settings" as never)} />
+      {Platform.OS !== "web" && INTRO_SOUND_ENABLED ? <SetToggle icon="music-note-outline" label="Açılış sesi" detail="Uygulama açılırken kısa melodi çalsın" value={introSound} onChange={(value) => { setIntroSound(value); void AsyncStorage.setItem(INTRO_SOUND_OFF_KEY, value ? "0" : "1").catch(() => {}); }} /> : null}
+    </SetSection>
+
+    <SetSection title="Gizlilik">
+      <SetToggle first icon="clock-outline" label="Aktiflik durumunu göster" detail="Profilinde “Bugün aktif” bilgisi görünsün" disabled={activityBusy} value={showActivity} onChange={value => void activity(value)} />
+      <SetRow icon="account-cancel-outline" label="Engellediğim kullanıcılar" value={blocked ? String(blocked) : undefined} onPress={() => router.push("/engellenenler")} />
+      <SetRow icon="file-document-outline" label="Verilerim ve yasal metinler" detail="Gizlilik metinleri ve veri talepleri" onPress={() => router.push("/legal")} />
+    </SetSection>
+
+    <SetSection title="Destek">
+      <SetRow first icon="help-circle-outline" label="Yardım merkezi" onPress={() => router.push("/sss")} />
+      <SetRow icon="headset" label="Destek taleplerim" onPress={() => router.push("/support")} />
+      <SetRow icon="flag-outline" label="Şikâyetlerim" onPress={() => router.push("/reports" as never)} />
+      <SetRow icon="email-outline" label="İletişim" value="destek@ortaksat.com" onPress={() => router.push("/iletisim")} />
+    </SetSection>
+
+    <SetSection title="OrtakSat">
+      <SetRow first icon="information-outline" label="Hakkımızda" value={APP_VERSION ? `Sürüm ${APP_VERSION}` : undefined} onPress={() => router.push("/hakkimizda")} />
+      <SetRow icon="file-outline" label="Kullanım koşulları" onPress={() => router.push("/kullanim-sartlari")} />
+      <SetRow icon="share-variant-outline" label="OrtakSat'ı paylaş" onPress={() => void shareApp()} />
+    </SetSection>
+
+    <SetSection>
+      <SetRow first icon="logout" label={signingOut ? "Çıkış yapılıyor…" : "Çıkış yap"} chevron={false} onPress={() => Alert.alert("Çıkış Yap", "Bu cihazdaki oturum kapatılsın mı?", [{ text: "Vazgeç", style: "cancel" }, { text: "Çıkış Yap", style: "destructive", onPress: () => void signOut() }])} />
+      <SetRow danger icon="trash-can-outline" label="Hesabımı sil" detail="30 gün içinde geri alabilirsin" onPress={() => router.push("/hesap-silme" as never)} />
+    </SetSection>
+    </SetPage>
   </MobileScreen>;
 }
+
+const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
