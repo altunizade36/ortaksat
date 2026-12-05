@@ -516,6 +516,12 @@ export function MobileSellerStore({ id }: { id: string }) {
           ); })()}
           <VerificationBadges user={seller} size="sm" />
         </View>
+        {/* Mağaza tanıtımı: başlıkta iki satır (yalnız "Hakkında" sekmesinde kalınca ziyaretçi hiç görmüyordu); dokununca tamamı. */}
+        {!!seller.bio && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Mağaza hakkında" onPress={() => setTab("Hakkında")} style={[{ marginBottom: 12 }, narrowBlock]}>
+            <Text numberOfLines={2} style={{ color: mobile.ink, fontSize: 13, lineHeight: 19 }}>{seller.bio}</Text>
+          </Pressable>
+        )}
         {own && (
           <View style={[ms.row, { marginBottom: 14 }, narrowBlock]}>
             <MobileButton
@@ -523,7 +529,7 @@ export function MobileSellerStore({ id }: { id: string }) {
               style={{ flex: 1 }}
               onPress={() => router.push("/seller" as never)}
             >
-              İlanları Yönet
+              İlanlarım
             </MobileButton>
             <MobileButton
               secondary
@@ -531,7 +537,7 @@ export function MobileSellerStore({ id }: { id: string }) {
               style={{ flex: 1 }}
               onPress={() => router.push("/profile-edit" as never)}
             >
-              Mağazayı Düzenle
+              Düzenle
             </MobileButton>
           </View>
         )}
@@ -599,19 +605,22 @@ export function MobileSellerStore({ id }: { id: string }) {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 7, paddingVertical: 10 }}
             >
-              <MobileChip
-                label={`Tümü (${categories.reduce((n, c) => n + c.value, 0)})`}
-                selected={!category}
-                onPress={() => setCategory("")}
-              />
-              {categories.map((c) => (
-                <MobileChip
-                  key={c.label}
-                  label={`${c.label} (${c.value})`}
-                  selected={category === c.label}
-                  onPress={() => setCategory(c.label)}
-                />
-              ))}
+              {/* Kategori süzgeci: ince hap sekmeler (44 dp'lik iri çipler yerine), sayı ayrı ve soluk. */}
+              {[{ label: "Tümü", value: categories.reduce((n, c) => n + c.value, 0), key: "" }, ...categories.map((c) => ({ ...c, key: c.label }))].map((c) => {
+                const on = category === c.key;
+                return (
+                  <Pressable
+                    key={c.key || "_all"}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setCategory(c.key)}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: on ? mobile.ink : mobile.line, backgroundColor: on ? mobile.ink : "#FFFFFF" }}
+                  >
+                    <Text style={{ color: on ? "#FFFFFF" : mobile.ink, fontSize: 13, fontWeight: on ? "800" : "600" }}>{c.label}</Text>
+                    <Text style={{ color: on ? "#FFFFFFBF" : mobile.muted, fontSize: 12, fontWeight: "700" }}>{c.value}</Text>
+                  </Pressable>
+                );
+              })}
             </HorizontalScroll>
             {categoryError && (
               <MobileChip
@@ -644,7 +653,7 @@ export function MobileSellerStore({ id }: { id: string }) {
             </View>
             <View style={[ms.row, { marginBottom: 12 }, narrowBlock]}>
               <MobileChip
-                label="Ortaklığa Açık"
+                label="Ortaklığa açık"
                 selected={openOnly}
                 onPress={() => setOpenOnly((v) => !v)}
               />
@@ -659,8 +668,8 @@ export function MobileSellerStore({ id }: { id: string }) {
                 onChange={setSort}
               />
             </View>
-            <Text style={[ms.section, { marginBottom: 12 }]}>
-              {loading ? "İlanlar yükleniyor…" : `Tüm İlanlar (${total})`}
+            <Text style={{ color: mobile.muted, fontSize: 12.5, fontWeight: "700", marginBottom: 10 }}>
+              {loading ? "İlanlar yükleniyor…" : `${total} ilan${category ? ` · ${category}` : ""}${openOnly ? " · ortaklığa açık" : ""}`}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {listings.map((l) => (

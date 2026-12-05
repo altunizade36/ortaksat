@@ -79,6 +79,7 @@ test("satış & kazanç ekranları görsel tur", async ({ browser }) => {
     [sEmail, "/seller", "1-ilanlarim"],
     [sEmail, `/store/${seller}`, "2-magazam"],
     [pEmail, "/partner", "3-ortak-satislarim"],
+    [pEmail, "/partner?tab=active", "3b-ortakliklarim"],
     [pEmail, "/earnings", "4-kazanclarim"],
     [pEmail, "/partner?tab=links", "5-paylasim-baglantilarim"],
     [sEmail, "/earnings", "4b-kazanclarim-satici"]
@@ -94,7 +95,9 @@ test("satış & kazanç ekranları görsel tur", async ({ browser }) => {
       await page.waitForTimeout(9000);
       await page.screenshot({ path: `${OUT}/${vp.name}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      fs.writeFileSync(`${OUT}/${vp.name}-${name}.txt`, `url=${page.url()}\noverflow=${overflow}\nerrors=${errors.join(" | ")}\n\n` + (await page.locator("body").innerText()).slice(0, 6000));
+      // SALES_EVAL: tanı için sayfada çalıştırılacak ifade (ör. kart genişlikleri); sonucu .txt'ye yazılır.
+      const probe = process.env.SALES_EVAL ? await page.evaluate(async (code) => { try { return JSON.stringify(await (0, eval)(code)); } catch (e) { return String(e); } }, process.env.SALES_EVAL) : "";
+      fs.writeFileSync(`${OUT}/${vp.name}-${name}.txt`, `url=${page.url()}\noverflow=${overflow}\nerrors=${errors.join(" | ")}\nprobe=${probe}\n\n` + (await page.locator("body").innerText()).slice(0, 6000));
       await ctx.close();
     }
   }

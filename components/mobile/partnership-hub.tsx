@@ -64,7 +64,9 @@ const statusColor: Record<string, string> = {
   completed: mobile.muted,
 };
 // Ortaklık AŞAMASI rozetinin rengi (bkz. lib/partnership-stage.ts). Marka kuralı: yeşil yok → olumlu ton mavi.
-const stageColor: Record<StageTone, string> = { info: mobile.teal, progress: mobile.teal, success: mobile.darkTeal, warning: colors.goldInk, muted: mobile.muted, danger: colors.accent };
+// Aşama rozetinin yumuşak zemini (eskiden sağ üstte çıplak renkli yazıydı, başlıkla çakışıyordu).
+const stageBg: Record<StageTone, string> = { info: "#E8EFFE", progress: "#E8EFFE", success: "#E7F6EC", warning: "#FEF3E2", muted: "#F2F4F7", danger: "#FDECEA" };
+const stageInk: Record<StageTone, string> = { info: "#1D4ED8", progress: "#1D4ED8", success: "#0F7A3D", warning: "#B54708", muted: "#475467", danger: "#B42318" };
 /** "Bugün" = bugünün başlangıcı, "Bu hafta" = son 7 gün, "Bu ay" = son 30 gün (ISO). */
 function periodStart(period: string): string {
   const now = new Date();
@@ -391,29 +393,24 @@ export function MobilePartnershipHub() {
             style={{ width: 68, height: 68, borderRadius: 9 }}
           />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <Text numberOfLines={2} style={ms.section}>
+            <Text numberOfLines={2} style={{ color: mobile.ink, fontSize: 14, fontWeight: "700", lineHeight: 19 }}>
               {l ? displayListingTitle(l.title) : "Ortaklık ilanı"}
             </Text>
-            {l && l.price > 0 && (
-              <Text style={{ color: mobile.teal, fontWeight: "800" }}>
-                {moneyIn(l.price, l.currency)}
-              </Text>
-            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {l && l.price > 0 && (
+                <Text style={{ color: mobile.ink, fontSize: 15, fontWeight: "800" }}>
+                  {moneyIn(l.price, l.currency)}
+                </Text>
+              )}
+              <View accessibilityLabel={`Aşama: ${stage.label}`} style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: stageBg[stage.tone], borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: stageInk[stage.tone] }} />
+                <Text style={{ color: stageInk[stage.tone], fontSize: 11, fontWeight: "800" }}>{stage.label}</Text>
+              </View>
+            </View>
             <Text numberOfLines={1} style={ms.muted}>
               {asOwner ? "Ortak" : "Satıcı"}: {other?.name || "Kullanıcı"}
             </Text>
           </View>
-          <Text
-            accessibilityLabel={`Aşama: ${stage.label}`}
-            style={{
-              color: stageColor[stage.tone],
-              fontSize: 11,
-              fontWeight: "700",
-              alignSelf: "flex-start",
-            }}
-          >
-            {stage.label}
-          </Text>
         </Pressable>
         {l && active && (
           <View
@@ -1320,15 +1317,17 @@ export function MobilePartnershipHub() {
             </View>
           )}
           {/* ÖZET ŞERİDİ — dört eşit sütun; sayılar bu hesabın gerçek kayıtlarından. */}
+          {/* 2×2 (dört dar sütunda tutar "₺2.6…" diye kesiliyordu). */}
           <View
             style={{
               flexDirection: "row",
+              flexWrap: "wrap",
               backgroundColor: "white",
               borderWidth: 1,
               borderColor: mobile.line,
               borderRadius: 13,
-              paddingVertical: 10,
               marginBottom: 10,
+              overflow: "hidden",
             }}
           >
             {(
@@ -1342,20 +1341,27 @@ export function MobilePartnershipHub() {
               <View
                 key={label}
                 accessibilityLabel={`${label}: ${value}`}
-                style={{ flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 2, borderLeftWidth: index ? 1 : 0, borderColor: mobile.line }}
+                style={{ width: "50%", gap: 2, paddingHorizontal: 14, paddingVertical: 10, borderLeftWidth: index % 2 ? 1 : 0, borderTopWidth: index > 1 ? 1 : 0, borderColor: mobile.line }}
               >
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: mobile.ink, fontSize: 16, fontWeight: "800" }}>
-                  {value}
-                </Text>
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: mobile.muted, fontSize: 10.5 }}>
+                <Text numberOfLines={1} style={{ color: mobile.muted, fontSize: 12, fontWeight: "600" }}>
                   {label}
+                </Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: mobile.ink, fontSize: 18, fontWeight: "800" }}>
+                  {value}
                 </Text>
               </View>
             ))}
           </View>
           {history.total > 0 && (
             <Text style={[ms.muted, { marginBottom: 10 }]}>
-              Ortaklık geçmişi: {history.total} başvuru · {history.accepted} kabul · {history.rejected} ret · {history.withSale} satışla sonuçlanan · {history.cancelled} sona eren · {history.ongoing} devam eden
+              {/* Yalnız sıfırdan büyük sayaçlar ("0 ret · 0 sona eren" gürültüsü yok). */}
+              {[
+                `${history.total} başvuru`,
+                history.accepted ? `${history.accepted} kabul` : "",
+                history.rejected ? `${history.rejected} ret` : "",
+                history.withSale ? `${history.withSale} satışla sonuçlandı` : "",
+                history.cancelled ? `${history.cancelled} sona erdi` : "",
+              ].filter(Boolean).join(" · ")}
             </Text>
           )}
           {asOwner && history.ongoing > 0 && (
@@ -1516,9 +1522,10 @@ export function MobilePartnershipHub() {
       )}
       {tab === "Kazançlar" && <MobileEarnings />}
       {tab !== "Keşfet" && (
-        <View style={{ marginTop: 18 }}>
-          <MobileButton
-            secondary
+        <View style={{ marginTop: 14 }}>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: pressed ? "#F6F9FF" : "#FFFFFF", borderWidth: 1, borderColor: mobile.line, borderRadius: 13, padding: 14 })}
             onPress={() =>
               router.push({
                 pathname: ownerMode ? "/seller" : "/partner",
@@ -1529,8 +1536,15 @@ export function MobilePartnershipHub() {
               } as never)
             }
           >
-            Davet, Satış ve Ayrıntılı Yönetim
-          </MobileButton>
+            <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: mobile.tealSoft, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="tune-variant" size={20} color={mobile.teal} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: mobile.ink, fontSize: 14, fontWeight: "800" }}>Ayrıntılı yönetim</Text>
+              <Text style={ms.muted}>Davetler, satış kaydı, komisyon ödemeleri ve anlaşmalar</Text>
+            </View>
+            <Icon name="chevron-right" size={20} color={mobile.muted} />
+          </Pressable>
         </View>
       )}
     </Screen>

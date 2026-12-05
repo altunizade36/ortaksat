@@ -522,7 +522,7 @@ export default function EarningsScreen() {
   if (!mounted) return <ScreenSkeleton />;
   if (!auth.authReady) return <ScreenSkeleton />; // oturum geri-yüklenene kadar bekle (auth-flash önle)
   if (!auth.isAuthenticated) return <AuthRequired title={translateCopy("Kazançlarını görmek için giriş yapın", language)} />;
-  if(isMobileApp&&params.view!=="advanced")return <MobileScreen title="Ortaklık Kazançlarım" bottom={<MobileBottomNav active="partner"/>}><MobileEarnings key={auth.currentUser.id}/></MobileScreen>;
+  if(isMobileApp&&params.view!=="advanced")return <MobileScreen title="Kazançlarım" bottom={<MobileBottomNav active="partner"/>}><MobileEarnings key={auth.currentUser.id}/></MobileScreen>;
   if (isMobileApp) return <NativeAdvancedFrame title="Kazanç ve Ödeme İşlemleri"><EarningsScreenInner /></NativeAdvancedFrame>;
   return <EarningsScreenInner />;
 }

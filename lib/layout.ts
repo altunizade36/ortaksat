@@ -29,6 +29,22 @@ export const WIDE_WEB_BREAKPOINT = 1024;
 let sharedWidth: number | null = null;
 const widthListeners = new Set<(width: number) => void>();
 let resizeBound = false;
+let widthVerified = false;
+
+// İLK ÖLÇÜM DOĞRULAMASI (2026-12-05): genişlik betik açılırken, görünüm alanı (meta viewport) henüz oturmadan
+// okunabiliyor; o an innerWidth 980 gibi geçici bir değer dönüp önbellekte KALIYOR ve sonradan `resize` gelmeyince
+// ızgaralar yanlış genişlikle çiziliyordu (Mağazam: 2 sütun yerine yarım ekran tek sütun). İlk karede BİR KEZ
+// yeniden okunur; farklıysa tüm dinleyicilere bildirilir (bileşen başına okuma yok — hız kazanımı korunur).
+function verifySharedWidthOnce() {
+  if (widthVerified || typeof window === "undefined") return;
+  widthVerified = true;
+  window.requestAnimationFrame(() => {
+    const next = window.innerWidth;
+    if (next === sharedWidth) return;
+    sharedWidth = next;
+    widthListeners.forEach((listener) => listener(next));
+  });
+}
 
 function readSharedWidth(): number {
   if (sharedWidth === null) sharedWidth = window.innerWidth;
@@ -58,6 +74,7 @@ export function useContentWidth() {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     setWebWidth(readSharedWidth());
     widthListeners.add(setWebWidth);
+    verifySharedWidthOnce();
     return () => { widthListeners.delete(setWebWidth); };
   }, []);
 
