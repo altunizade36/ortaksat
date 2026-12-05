@@ -89,6 +89,8 @@ test("alışveriş & takip ekranları görsel tur", async ({ browser }) => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(path, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(9000);
+      // Geliştirme sunucusu yeniden derlemeden sonraki ilk istekte "unknown module" hatası verebiliyor → bir kez yenile.
+      if (/Requiring unknown module/.test(await page.locator("body").innerText().catch(() => ""))) { await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForTimeout(9000); }
       await page.screenshot({ path: `${OUT}/${vp.name}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       fs.writeFileSync(`${OUT}/${vp.name}-${name}.txt`, `url=${page.url()}\noverflow=${overflow}\nerrors=${errors.join(" | ")}\n\n` + (await page.locator("body").innerText()).slice(0, 5000));

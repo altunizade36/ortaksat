@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { displayNameIssue, usernameIssue as usernameIssueOf } from "@/lib/display-name";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { UserAvatar } from "@/components/user-avatar";
@@ -14,7 +14,8 @@ import { uploadProfileAvatar, uploadProfileCover } from "@/lib/live-service";
 import { CoverField } from "@/components/cover-field";
 import { useStore } from "@/lib/use-store";
 import { showToast } from "@/lib/toast";
-import { MobileButton, MobileCard, MobileField, MobileScreen, MobileSelect, mobile, ms } from "./ui";
+import { MobileButton, MobileField, MobileScreen, mobile } from "./ui";
+import { SetButton, SetPage, SetRow, SetSection } from "@/components/settings-kit";
 import { hasProfilePhoto } from "@/lib/profile-photo";
 
 export function MobileProfileEditor() {
@@ -60,10 +61,47 @@ export function MobileProfileEditor() {
       showToast("Profilin güncellendi."); allowLeave(); router.replace("/profile");
     } catch { setError("Profil kaydedilemedi. Değişikliklerin bu ekranda korunuyor; tekrar dene."); } finally { locked.current = false; setSaving(false); }
   }
-  return <MobileScreen title="Profil Düzenle" onBack={leave}>
-    <MobileCard style={{ backgroundColor: mobile.tealSoft, flexDirection: "row", alignItems: "center" }}><UserAvatar uri={avatar} name={name} size={90} /><View style={{ flex: 1, gap: 8 }}><Text style={ms.section}>Profil Fotoğrafı</Text><Text style={ms.muted}>Seni en iyi yansıtan bir fotoğraf kullan. En fazla 5 MB.</Text><MobileButton secondary icon="camera-outline" disabled={picking || saving} onPress={() => setPhotoMenu(true)}>{picking ? "Fotoğraf Alınıyor…" : "Fotoğrafı Değiştir"}</MobileButton></View></MobileCard>
-    <MobileCard style={{ gap: 10, marginTop: 12 }}><Text style={ms.section}>Kapak Görseli</Text><CoverField value={cover} onChange={setCover} disabled={picking || saving} /></MobileCard>
-    <Text style={[ms.section, { marginVertical: 14 }]}>Temel Bilgiler</Text><View style={{ gap: 18 }}><MobileField label="Ad Soyad" required value={name} onChange={setName} maxLength={100} /><MobileField label="Kullanıcı Adı" value={username} onChange={v=>setUsername(v.replace(/^@/,"").toLowerCase())} maxLength={30}/>{!!usernameIssue&&<Text style={ms.muted}>{usernameIssue}</Text>}<View><Text style={ms.label}>E-posta</Text><Text selectable style={ms.muted}>{email||"E-posta bilgisi yüklenemedi"}</Text><MobileButton secondary onPress={()=>router.push("/account-security" as never)}>E-posta ve Güvenlik Ayarları</MobileButton></View><MobileField label="Telefon Numarası" value={phone} onChange={setPhone} maxLength={24} /><Text style={ms.muted}>Telefonunu değiştirirsen önceki telefon doğrulaması kaldırılır.</Text><View><Text style={ms.label}>İl ve İlçe</Text><LocationSelector value={{provinceId:provinces.find(p=>p.name===city)?.id,districtId}} onChange={loc=>{setCity(provinces.find(p=>p.id===loc.provinceId)?.name||"");setDistrictId(loc.districtId);}} mode="profile" showNeighborhood={false}/></View><MobileField label="Web Sitesi (Herkese Açık)" value={website} onChange={setWebsite} placeholder="https://" maxLength={200}/><MobileField label="Instagram Kullanıcı Adı (Herkese Açık)" value={instagram} onChange={v=>setInstagram(v.replace(/^@/,""))} maxLength={30}/><MobileField label="Hakkında" value={bio} onChange={setBio} multiline maxLength={500} />{error ? <Text accessibilityRole="alert" style={ms.error}>{error}</Text> : null}<MobileButton icon="content-save-outline" disabled={saving || picking} onPress={() => void save()}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</MobileButton><MobileButton secondary onPress={() => router.push({ pathname: "/profile-edit", params: { view: "advanced", section: "store" } } as never)}>Mağaza ve Uzmanlık Ayarları</MobileButton></View>
+  const saveLabel = saving ? "Kaydediliyor…" : "Kaydet";
+  return <MobileScreen title="Profili Düzenle" onBack={leave} right={dirty ? <Pressable accessibilityRole="button" accessibilityLabel="Değişiklikleri kaydet" disabled={saving || picking} onPress={() => void save()} hitSlop={8} style={{ paddingHorizontal: 6, paddingVertical: 6 }}><Text style={{ color: mobile.teal, fontSize: 15, fontWeight: "800", opacity: saving || picking ? 0.5 : 1 }}>{saveLabel}</Text></Pressable> : undefined}>
+    <SetPage>
+    {/* Fotoğraf: ince satır + küçük düğme (dev mavi kart yok). */}
+    <SetSection title="Profil fotoğrafı" style={{ marginTop: 10 }}>
+      <View style={{ alignItems: "center", flexDirection: "row", gap: 14, padding: 14 }}>
+        <UserAvatar uri={avatar} name={name} size={64} />
+        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+          <Text style={{ color: mobile.ink, fontSize: 14, fontWeight: "700" }}>{hasProfilePhoto(avatar) ? "Fotoğrafın" : "Fotoğraf yok"}</Text>
+          <Text style={{ color: mobile.muted, fontSize: 12, lineHeight: 16 }}>Yüzünün ya da mağaza logonun net göründüğü bir kare fotoğraf.</Text>
+        </View>
+        <SetButton icon="camera-outline" label={picking ? "Alınıyor…" : hasProfilePhoto(avatar) ? "Değiştir" : "Ekle"} disabled={picking || saving} onPress={() => setPhotoMenu(true)} />
+      </View>
+    </SetSection>
+    <SetSection title="Kapak görseli">
+      <View style={{ gap: 10, padding: 14 }}><CoverField value={cover} onChange={setCover} disabled={picking || saving} /></View>
+    </SetSection>
+
+    <SetSection title="Herkese açık profil">
+      <View style={{ gap: 14, padding: 14 }}>
+        <View><MobileField label="Ad soyad / mağaza adı" required value={name} onChange={setName} maxLength={100} /></View>
+        <View style={{ gap: 4 }}><View><MobileField label="Kullanıcı adı" value={username} onChange={v=>setUsername(v.replace(/^@/,"").toLowerCase())} maxLength={30} placeholder="ornek_magaza"/></View>{usernameIssue ? <Text style={{ color: usernameIssue.startsWith("Bu kullanıcı") ? "#B42318" : mobile.muted, fontSize: 12 }}>{usernameIssue}</Text> : null}</View>
+        <View><MobileField label="Hakkında" value={bio} onChange={setBio} multiline maxLength={500} placeholder="Ne satıyorsun, nasıl teslim ediyorsun?" /></View>
+        <View style={{ marginTop: 2 }}><LocationSelector value={{provinceId:provinces.find(p=>p.name===city)?.id,districtId}} onChange={loc=>{setCity(provinces.find(p=>p.id===loc.provinceId)?.name||"");setDistrictId(loc.districtId);}} mode="profile" showNeighborhood={false}/></View>
+        <View><MobileField label="Web sitesi" value={website} onChange={setWebsite} placeholder="https://" maxLength={200}/></View>
+        <View><MobileField label="Instagram" value={instagram} onChange={v=>setInstagram(v.replace(/^@/,""))} placeholder="kullanici_adi" maxLength={30}/></View>
+      </View>
+    </SetSection>
+
+    <SetSection title="İletişim" hint="Telefonunu değiştirirsen önceki telefon doğrulaması kaldırılır. E-postan profilinde görünmez.">
+      <View style={{ padding: 14 }}><View><MobileField label="Telefon" value={phone} onChange={setPhone} maxLength={24} placeholder="05xx xxx xx xx" /></View></View>
+      <SetRow icon="email-outline" label={email || "E-posta"} detail="Değiştirmek için hesap güvenliği" onPress={() => router.push("/account-security" as never)} />
+    </SetSection>
+
+    <SetSection>
+      <SetRow first icon="storefront-outline" label="Mağaza ve uzmanlık" detail="Mağaza bilgileri, uzmanlık alanları" onPress={() => router.push({ pathname: "/profile-edit", params: { view: "advanced", section: "store" } } as never)} />
+    </SetSection>
+
+    {error ? <View style={{ backgroundColor: "#FDECEA", borderRadius: 10, marginTop: 14, padding: 12 }}><Text accessibilityRole="alert" style={{ color: "#B42318", fontSize: 13, fontWeight: "600" }}>{error}</Text></View> : null}
+    <View style={{ marginTop: 16 }}><MobileButton icon="content-save-outline" disabled={saving || picking || !dirty} onPress={() => void save()}>{saving ? "Kaydediliyor…" : dirty ? "Değişiklikleri kaydet" : "Değişiklik yok"}</MobileButton></View>
+    </SetPage>
     <OptionSheet visible={photoMenu} title="Profil Fotoğrafı" options={hasProfilePhoto(avatar) ? ["Galeriden Seç", "Fotoğraf Çek", "Fotoğrafı Kaldır"] : ["Galeriden Seç", "Fotoğraf Çek"]} onClose={() => setPhotoMenu(false)} onSelect={value => { setPhotoMenu(false); if (value === "Fotoğrafı Kaldır") { setAvatar(""); return; } void pick(value === "Fotoğraf Çek"); }} />
   </MobileScreen>;
 }

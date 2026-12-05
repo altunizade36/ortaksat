@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import { hasProfilePhoto } from "@/lib/profile-photo";
 import { MaterialCommunityIcons } from "@/components/icons";
@@ -448,8 +449,7 @@ function ProfileEditScreenInner() {
                   <View style={{ flex: 1 }}><DeskField label={translateCopy("Telefon", language)} value={phone} onChangeText={setPhone} icon="phone-outline" keyboardType="phone-pad" /></View>
                 </View>
                 <DeskField label={translateCopy("Bio", language)} value={bio} onChangeText={setBio} icon="text-account" multiline />
-                <CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />
-                <PublicProfileFields username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
+                <PublicProfileFields city={<CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />} username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
                 <ExpertisePicker value={expertise} onChange={setExpertise} />
                 <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>{translateCopy("Rol, puan, yanıt oranı ve doğrulama durumu güvenlik nedeniyle elle değiştirilemez.", language)}</Text>
                 <Pressable disabled={saving} accessibilityRole="button" accessibilityState={{ disabled: saving }} onPress={() => void submit()} style={{ alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primary, borderRadius: 10, flexDirection: "row", gap: 7, opacity: saving ? 0.6 : 1, paddingHorizontal: 22, paddingVertical: 12 }}>
@@ -576,14 +576,15 @@ function ProfileEditScreenInner() {
               ))}
             </View>
 
-            <View style={{ backgroundColor: colors.accentSoft, borderColor: colors.accent, borderRadius: 16, borderWidth: 1, gap: 8, padding: 18 }}>
-              <MaterialCommunityIcons name="alert-octagon-outline" size={22} color={colors.accent} />
-              <Text style={{ color: colors.ink, fontSize: 14.5, fontWeight: "900" }}>{translateCopy("Tehlikeli bölge", language)}</Text>
-              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600", lineHeight: 17 }}>{translateCopy("Hesabını silme talebi oluşturursan hesabın hemen askıya alınır ve 30 gün sonra kalıcı olarak silinir. Bu süre içinde giriş yapıp talebi iptal edebilirsin.", language)}</Text>
-              <Pressable onPress={closeAccount} style={{ alignItems: "center", borderColor: colors.accent, borderRadius: 10, borderWidth: 1, marginTop: 2, paddingVertical: 10 }}>
-                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: "800" }}>{translateCopy("Hesabımı Sil", language)}</Text>
-              </Pressable>
-            </View>
+            {/* Hesap silme: sade satır (iri pembe "tehlikeli bölge" kartı yerine); ayrıntı silme sayfasında. */}
+            <Pressable accessibilityRole="button" onPress={closeAccount} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? "#FFF5F5" : colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 12 })}>
+              <MaterialCommunityIcons name="trash-can-outline" size={19} color="#B42318" />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: "#B42318", fontSize: 13.5, fontWeight: "700" }}>{translateCopy("Hesabımı sil", language)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 11.5, lineHeight: 16 }}>{translateCopy("30 gün içinde giriş yaparak geri alabilirsin.", language)}</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={18} color={colors.subtle} />
+            </Pressable>
           </View>
         </View>
         </View>
@@ -655,8 +656,7 @@ function ProfileEditScreenInner() {
           <Field label="Ad soyad / mağaza adı" value={name} onChangeText={setName} icon="account-outline" />
           <Field label="Telefon" value={phone} onChangeText={setPhone} icon="phone-outline" keyboardType="phone-pad" />
           <Field label="Bio" value={bio} onChangeText={setBio} icon="text-account" multiline />
-          <CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />
-          <PublicProfileFields username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
+          <PublicProfileFields city={<CityField value={city} onPress={() => { setCitySearch(""); setCityOpen(true); }} />} username={username} onUsername={setUsername} usernameIssue={usernameIssue} website={website} onWebsite={setWebsite} instagram={instagram} onInstagram={setInstagram} districtName={districtValid ? getDistrict(districtId)?.name : undefined} hasCity={cityDistricts.length > 0} onPickDistrict={() => setDistrictOpen(true)} />
           <ExpertisePicker value={expertise} onChange={setExpertise} />
           <Text selectable style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
             {translateCopy("Rol, hesap durumu, telefon doğrulama, kimlik doğrulama, puan ve yanıt oranı güvenlik nedeniyle kullanıcı tarafından yükseltilemez.", language)}
@@ -889,24 +889,36 @@ function Field({
 }
 
 /** Şehir (il) seçici alanı — DeskField/Field görünümüyle uyumlu; basınca aranabilir il modalını açar. */
-function PublicProfileFields(p: { username: string; onUsername: (v: string) => void; usernameIssue: string; website: string; onWebsite: (v: string) => void; instagram: string; onInstagram: (v: string) => void; districtName?: string; hasCity: boolean; onPickDistrict: () => void }) {
+/** Herkese açık alanlar — sıra: kullanıcı adı → il + ilçe (yan yana) → web + Instagram (yan yana).
+ *  Eskiden şehir, kullanıcı adı ve ilçe arasına bölünmüştü (il ile ilçe ayrı yerlerdeydi). Dar ekranda alt alta düşer. */
+function PublicProfileFields(p: { city: ReactNode; username: string; onUsername: (v: string) => void; usernameIssue: string; website: string; onWebsite: (v: string) => void; instagram: string; onInstagram: (v: string) => void; districtName?: string; hasCity: boolean; onPickDistrict: () => void }) {
   const { language } = useLanguage();
+  const pair = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 12 };
+  const cell = { flexGrow: 1, flexShrink: 1, minWidth: 220, width: 260 };
   return (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 4 }}>
         <DeskField label={translateCopy("Kullanıcı adı", language)} value={p.username} onChangeText={(v) => p.onUsername(v.replace(/^@/, "").toLowerCase())} icon="at" placeholder="ornek_magaza" />
         {p.usernameIssue ? <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 12, fontWeight: "700" }}>{translateCopy(p.usernameIssue, language)}</Text> : null}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("İlçe seç", language)} disabled={!p.hasCity} onPress={p.onPickDistrict} style={{ gap: 6, opacity: p.hasCity ? 1 : 0.55 }}>
-        <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("İlçe", language)}</Text>
-        <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 9, minHeight: 46, paddingHorizontal: 12 }}>
-          <MaterialCommunityIcons name="map-marker-radius-outline" size={18} color={colors.primary} />
-          <Text numberOfLines={1} style={{ color: p.districtName ? colors.ink : colors.muted, flex: 1, fontSize: 14, fontWeight: "600", minWidth: 0 }}>{p.districtName ?? (p.hasCity ? translateCopy("İlçe seç (isteğe bağlı)", language) : translateCopy("Önce şehir seç", language))}</Text>
-          <MaterialCommunityIcons name="chevron-down" size={18} color={colors.muted} />
+      <View style={{ gap: 6 }}>
+        <View style={pair}>
+          <View style={cell}>{p.city}</View>
+          <Pressable accessibilityRole="button" accessibilityLabel={translateCopy("İlçe seç", language)} disabled={!p.hasCity} onPress={p.onPickDistrict} style={{ ...cell, gap: 6, opacity: p.hasCity ? 1 : 0.55 }}>
+            <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("İlçe", language)}</Text>
+            <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 9, minHeight: 46, paddingHorizontal: 12 }}>
+              <MaterialCommunityIcons name="map-marker-radius-outline" size={18} color={colors.primary} />
+              <Text numberOfLines={1} style={{ color: p.districtName ? colors.ink : colors.muted, flex: 1, fontSize: 14, fontWeight: "600", minWidth: 0 }}>{p.districtName ?? (p.hasCity ? translateCopy("İlçe seç (isteğe bağlı)", language) : translateCopy("Önce şehir seç", language))}</Text>
+              <MaterialCommunityIcons name="chevron-down" size={18} color={colors.muted} />
+            </View>
+          </Pressable>
         </View>
-      </Pressable>
-      <DeskField label={translateCopy("Web sitesi (herkese açık)", language)} value={p.website} onChangeText={p.onWebsite} icon="web" placeholder="https://" />
-      <DeskField label={translateCopy("Instagram kullanıcı adı (herkese açık)", language)} value={p.instagram} onChangeText={(v) => p.onInstagram(v.replace(/^@/, ""))} icon="instagram" placeholder="kullaniciadi" />
+        <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{translateCopy("Şehrin, seni bölgendeki alıcılara ve şehir sıralamasına taşır.", language)}</Text>
+      </View>
+      <View style={pair}>
+        <View style={cell}><DeskField label={translateCopy("Web sitesi", language)} value={p.website} onChangeText={p.onWebsite} icon="web" placeholder="https://" /></View>
+        <View style={cell}><DeskField label={translateCopy("Instagram", language)} value={p.instagram} onChangeText={(v) => p.onInstagram(v.replace(/^@/, ""))} icon="instagram" placeholder="kullaniciadi" /></View>
+      </View>
     </View>
   );
 }
@@ -915,13 +927,12 @@ function CityField({ value, onPress }: { value: string; onPress: () => void }) {
   const { language } = useLanguage();
   return (
     <View style={{ gap: 6 }}>
-      <Text selectable style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Şehir (il)", language)}</Text>
-      <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: value ? colors.primary : colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 9, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12, paddingVertical: 12 })}>
+      <Text selectable style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("İl", language)}</Text>
+      <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 9, minHeight: 46, opacity: pressed ? 0.85 : 1, paddingHorizontal: 12 })}>
         <MaterialCommunityIcons name="map-marker-outline" size={18} color={colors.primary} />
-        <Text style={{ color: value ? colors.ink : colors.muted, flex: 1, fontSize: 14, fontWeight: value ? "800" : "500" }}>{value || translateCopy("Şehir seç (ör. İstanbul)", language)}</Text>
+        <Text numberOfLines={1} style={{ color: value ? colors.ink : colors.muted, flex: 1, fontSize: 14, fontWeight: "600", minWidth: 0 }}>{value || translateCopy("Şehir seç (ör. İstanbul)", language)}</Text>
         <MaterialCommunityIcons name="chevron-down" size={18} color={colors.muted} />
       </Pressable>
-      <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{translateCopy("Şehrin, seni bölgendeki satıcılara ve şehir sıralamasına taşır.", language)}</Text>
     </View>
   );
 }
@@ -931,10 +942,12 @@ export default function ProfileEditScreen() {
   const { language } = useLanguage();
   const auth = useStore();
   const mounted = useMounted();
+  const wide = useIsWideWeb();
   if (!mounted) return <ScreenSkeleton />; // hidrasyon-gate (#418)
   if (!auth.authReady) return <ScreenSkeleton />; // oturum geri-yüklenene kadar bekle (auth-flash önle)
   if (!auth.isAuthenticated) return <AuthRequired title={translateCopy("Ayarlar için giriş yapın", language)} />;
-  if (isMobileApp && params.view !== "advanced") {
+  // Uygulama + telefon web: aynı sade düzenleyici (web-mobil paritesi). Masaüstü web: 3 sütunlu ayar sayfası.
+  if ((isMobileApp || !wide) && params.view !== "advanced") {
     if (!auth.accountLoaded) return <ScreenSkeleton />;
     return <MobileProfileEditor key={auth.currentUser.id} />;
   }

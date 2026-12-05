@@ -55,13 +55,13 @@ export function CoverField({ value, onChange, disabled }: { value?: string | nul
         {value ? "Kendi kapağını kullanıyorsun." : "Standart OrtakSat kapağı kullanılıyor."} İstersen kendi görselini yükleyip konumunu ve ölçüsünü ayarlayabilirsin; kapak her ekranda aynı oranda görünür.
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Pressable testID="cover-pick" accessibilityRole="button" accessibilityLabel="Kapak görseli seç" disabled={busy || disabled} onPress={() => void pick()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.primary, borderRadius: 10, flexDirection: "row", gap: 6, minHeight: 42, opacity: busy || disabled ? 0.6 : pressed ? 0.85 : 1, paddingHorizontal: 14 })}>
-          {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : <MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" />}
-          <Text style={{ color: "#FFFFFF", fontSize: 13.5, fontWeight: "800" }}>{value ? "Kapağı Değiştir" : "Kapak Görseli Yükle"}</Text>
+        <Pressable testID="cover-pick" accessibilityRole="button" accessibilityLabel="Kapak görseli seç" disabled={busy || disabled} onPress={() => void pick()} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: "#D0D5DD", borderRadius: 8, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 36, opacity: busy || disabled ? 0.6 : 1, paddingHorizontal: 12 })}>
+          {busy ? <ActivityIndicator color={colors.primary} size="small" /> : <MaterialCommunityIcons name="image-plus" size={16} color={colors.ink} />}
+          <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "700" }}>{value ? "Kapağı değiştir" : "Kendi kapağını yükle"}</Text>
         </Pressable>
         {value ? (
-          <Pressable testID="cover-reset" accessibilityRole="button" accessibilityLabel="Standart kapağa dön" disabled={busy || disabled} onPress={() => onChange(null)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 42, opacity: pressed ? 0.7 : 1, paddingHorizontal: 14 })}>
-            <Text style={{ color: colors.primaryDark, fontSize: 13.5, fontWeight: "800" }}>Standart Kapağa Dön</Text>
+          <Pressable testID="cover-reset" accessibilityRole="button" accessibilityLabel="Standart kapağa dön" disabled={busy || disabled} onPress={() => onChange(null)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: "#D0D5DD", borderRadius: 8, borderWidth: 1, justifyContent: "center", minHeight: 36, paddingHorizontal: 12 })}>
+            <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>Standart kapağa dön</Text>
           </Pressable>
         ) : null}
       </View>
