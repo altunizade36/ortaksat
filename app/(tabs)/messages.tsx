@@ -688,7 +688,7 @@ function MessagesScreenInner() {
                     </View>
                     <View style={{ flexDirection: "row", gap: 7 }}>
                       {activeOtherId ? (
-                        <Link href={{ pathname: "/store/[id]", params: { id: activeOtherId } }} asChild><Pressable style={{ alignItems: "center", backgroundColor: colors.primary, borderRadius: 9, flex: 1, paddingVertical: 9 }}><Text style={{ color: "#FFFFFF", fontSize: 11.5, fontWeight: "700" }}>{translateCopy("Profili Gör", language)}</Text></Pressable></Link>
+                        <Link href={{ pathname: "/store/[id]", params: { id: activeOtherId } }} asChild><Pressable style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 9, borderWidth: 1, flex: 1, paddingVertical: 9 }}><Text style={{ color: colors.ink, fontSize: 11.5, fontWeight: "700" }}>{translateCopy("Profili Gör", language)}</Text></Pressable></Link>
                       ) : null}
                       <Link href={{ pathname: "/listing/[id]", params: { id: activeListing.id } }} asChild><Pressable style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 9, borderWidth: 1, flex: 1, paddingVertical: 9 }}><Text style={{ color: colors.ink, fontSize: 11.5, fontWeight: "700" }}>{translateCopy("İlanı Gör", language)}</Text></Pressable></Link>
                       {/* GERÇEK takip (store/follows tablosu): eskiden yalnız tarayıcıya yerel bayrak yazıyordu → satıcı
@@ -698,7 +698,7 @@ function MessagesScreenInner() {
                   </View>
 
                   {/* Aksiyonlar */}
-                  <Accordion title={translateCopy("Diğer işlemler", language)} icon="dots-horizontal">
+                  <Accordion compact title={translateCopy("Diğer işlemler", language)} icon="dots-horizontal">
                     <DeskActionRow icon="handshake-outline" title={translateCopy("Ortaklık öner", language)} sub={translateCopy("Ortaklık için mesaj taslağı hazırla", language)} onPress={() => setDraft(translateCopy("Bu ürün için ortak satış yapmak istiyorum; komisyon ve şartları konuşabilir miyiz?", language))} />
                     <DeskActionRow icon="shield-check-outline" title={translateCopy("Güvenli anlaşma taslağı", language)} sub={translateCopy("Ödeme/teslimat/komisyon şartlarını mesajda netleştir", language)} onPress={() => setDraft(safeDealDraft)} />
                     <DeskActionRow icon="tag-outline" title={translateCopy("Mesajda fiyat öner", language)} sub={translateCopy("Mesaja fiyat önerisi ekle", language)} onPress={insertPriceOffer} />
@@ -931,12 +931,10 @@ function saleStatusText(status: string, t: (key: string) => string) {
 
 function DeskActionRow({ icon, title, sub, onPress, href }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; sub: string; onPress?: () => void; href?: Href }) {
   const inner = (
-    <View style={{ alignItems: "center", flexDirection: "row", gap: 11, paddingVertical: 10 }}>
-      <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderRadius: 9, height: 34, justifyContent: "center", width: 34 }}>
-        <MaterialCommunityIcons name={icon} size={17} color={colors.primaryDark} />
-      </View>
+    <View style={{ alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 9 }}>
+      <MaterialCommunityIcons name={icon} size={18} color="#5B6B82" />
       <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
-        <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{title}</Text>
+        <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "700" }}>{title}</Text>
         <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, fontWeight: "600" }}>{sub}</Text>
       </View>
       <MaterialCommunityIcons name="chevron-right" size={18} color={colors.subtle} />

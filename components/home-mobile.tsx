@@ -131,7 +131,7 @@ export function HomeMobile() {
             <UserAvatar uri={p.avatarUrl} name={p.fullName} size={50} />
             <Text numberOfLines={1} style={{ color: mobile.ink, fontSize: 12.5, fontWeight: "800", maxWidth: 108 }}>{p.fullName}</Text>
             {/* Satışı olmayan ortakta "0 satış" yazılmaz (kötü izlenim); yerine nötr "Ortak" etiketi. */}
-            <Text style={{ backgroundColor: mobile.tealSoft, borderRadius: 999, color: mobile.darkTeal, fontSize: 10, fontWeight: "800", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2 }}>{p.confirmedSales > 0 ? `${p.confirmedSales} ${tr("satış")}` : tr("Ortak")}</Text>
+            <Text style={{ backgroundColor: mobile.tealSoft, borderRadius: 999, color: mobile.darkTeal, fontSize: 10, fontWeight: "800", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2 }}>{p.confirmedSales > 0 ? `${p.confirmedSales} ${tr("satış")}` : tr("Yeni ortak")}</Text>
           </Pressable>)}
         </ScrollView>
       </>}

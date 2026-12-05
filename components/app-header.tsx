@@ -34,9 +34,7 @@ export function AppHeader() {
   const isHome = pathname === "/" || pathname === "/index";
   const showBack = !isWideWeb && !isHome;
   const compactMobile = mounted && !isWideWeb && width < 360;
-  // Masaüstünde de alt sayfalarda (ilan detayı, sohbet, mağaza, form ekranları…)
-  // geri butonu göster ki kullanıcı tarayıcı geri tuşuna muhtaç kalmasın.
-  const showDesktopBack = isWideWeb && !isHome && router.canGoBack();
+  // Masaüstünde üst çubukta "Geri" yok: logoyu sayfadan sayfaya kaydırıp düzeni bozuyordu (tarayıcı geri tuşu var).
 
   const navItems: NavItem[] = [
     { href: "/", label: "Ana Sayfa", match: (p) => p === "/" || p === "/index" },
@@ -54,19 +52,8 @@ export function AppHeader() {
         <MaintenanceBanner />
         {/* Uygulama şeridi: başlığın üstünde, kapatılabilir (sunucu anahtarı kapalıyken hiçbir şey çizmez). */}
         <AppStoreTopStrip />
-        {/* Tek temiz üst bar: [geri] · logo · arama · aksiyonlar */}
+        {/* Tek temiz üst bar: logo · arama · aksiyonlar */}
         <View style={{ alignItems: "center", backgroundColor: colors.surface, borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: "row", gap: 24, paddingHorizontal: 28, paddingVertical: 12, position: "relative", zIndex: 30 }}>
-          {showDesktopBack ? (
-            <Pressable
-              accessibilityLabel={translateCopy("Geri", language)}
-              accessibilityRole="button"
-              onPress={goBack}
-              style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, marginRight: -14, opacity: pressed ? 0.75 : 1, paddingHorizontal: 12, paddingVertical: 9 })}
-            >
-              <MaterialCommunityIcons name="chevron-left" size={20} color={colors.primaryDark} />
-              <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "800" }}>{translateCopy("Geri", language)}</Text>
-            </Pressable>
-          ) : null}
           <Link href="/" asChild>
             <Pressable accessibilityRole="link" accessibilityLabel={translateCopy("OrtakSat ana sayfa", language)} style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
               <MobileBrand size={29} />

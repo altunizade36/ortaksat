@@ -727,6 +727,7 @@ function baseTrToEnDict(): Record<string, string> { return {
   "Onaylı ortaklık": "Approved partnership",
   "Operasyon özeti": "Operations summary",
   "Ortak": "Partner",
+  "Yeni ortak": "New partner",
   "Hemen ortak ol": "Become partner now",
   "Ortaklık iste": "Request partnership",
   "Satıcıyla konuş": "Message seller",

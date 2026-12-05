@@ -534,14 +534,15 @@ export function HomeDesktop() {
                   <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 56, justifyContent: "center", overflow: "hidden", width: 56 }}>
                     <UserAvatar uri={p.avatarUrl} name={p.fullName} size={56} />
                   </View>
-                  <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13, fontWeight: "900", maxWidth: 128 }}>{p.fullName}</Text>
-                  <View style={{ alignItems: "center", flexDirection: "row", gap: 4 }}>
-                    {p.rating ? <><MaterialCommunityIcons name="star" size={12} color={colors.gold} /><Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{p.rating}</Text></> : null}
-                    {p.verifiedIdentity || p.verifiedPhone ? <MaterialCommunityIcons name="check-decagram" size={12} color={colors.primaryDark} /> : null}
+                  {/* Ad + doğrulama simgesi tek satırda (simge alt satıra düşüp kart boylarını bozuyordu). */}
+                  <View style={{ alignItems: "center", flexDirection: "row", gap: 4, maxWidth: 128 }}>
+                    <Text numberOfLines={1} style={{ color: colors.ink, flexShrink: 1, fontSize: 13, fontWeight: "900" }}>{p.fullName}</Text>
+                    {p.verifiedIdentity || p.verifiedPhone ? <MaterialCommunityIcons name="check-decagram" size={13} color={colors.primaryDark} /> : null}
                   </View>
-                  <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-                    <Text style={{ color: colors.primaryDark, fontSize: 10.5, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{p.confirmedSales} {translateCopy("satış", language)}</Text>
-                  </View>
+                  {/* Alt satır: puan varsa puan · satış; satış yoksa "Yeni ortak" ("0 satış" yok). */}
+                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11.5, fontVariant: ["tabular-nums"], fontWeight: "700" }}>
+                    {[p.rating ? `★ ${p.rating}` : "", p.confirmedSales > 0 ? `${p.confirmedSales} ${translateCopy("satış", language)}` : translateCopy("Yeni ortak", language)].filter(Boolean).join(" · ")}
+                  </Text>
                 </Pressable>
               ))}
             </ScrollView>

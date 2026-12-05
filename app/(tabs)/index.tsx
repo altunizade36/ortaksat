@@ -463,7 +463,7 @@ function DesktopHomeScreen() {
                     </View>
                     <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12.5, fontWeight: "900", maxWidth: 112 }}>{p.fullName}</Text>
                     <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-                      <Text style={{ color: colors.primaryDark, fontSize: 10, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{p.confirmedSales} {translateCopy("satış", language)}</Text>
+                      <Text style={{ color: colors.primaryDark, fontSize: 10, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{p.confirmedSales > 0 ? `${p.confirmedSales} ${translateCopy("satış", language)}` : translateCopy("Yeni ortak", language)}</Text>
                     </View>
                   </Pressable>
                 ))}

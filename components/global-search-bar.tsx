@@ -79,7 +79,9 @@ export function GlobalSearchBar() {
   return (
     <View style={{ position: "relative", width: "100%", zIndex: hasSug || showRecents ? 1000 : 1 }}>
       <View
-        style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderColor: focused ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 10, height: 46, minWidth: 0, paddingLeft: 16, paddingRight: 6, width: "100%" }}
+        // Odak kabuğu: odağı dış çerçeve gösterir; içteki metin alanının köşeli halkası CSS'te kapalı (+html).
+        dataSet={{ focusShell: "1" }}
+        style={{ alignItems: "center", backgroundColor: focused ? colors.surface : colors.surfaceAlt, borderColor: focused ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 10, height: 46, minWidth: 0, paddingLeft: 16, paddingRight: 6, width: "100%" }}
       >
         <MaterialCommunityIcons name="magnify" size={21} color={colors.muted} />
         <TextInput

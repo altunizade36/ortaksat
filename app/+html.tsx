@@ -446,6 +446,9 @@ input, textarea, [role="search"] { outline: none !important; }
    erişilebilir turkuaz odak halkası — erişilebilirlik için görünür odak şart. */
 input:focus, textarea:focus { outline: none !important; box-shadow: none !important; }
 input:focus-visible, textarea:focus-visible { outline: none !important; box-shadow: 0 0 0 3px rgba(6,69,201,0.35) !important; }
+/* Odağı kendi çerçevesiyle gösteren kutular (üst arama çubuğu): içteki alanda ikinci, köşeli halka olmasın. */
+[data-focus-shell] input, [data-focus-shell] input:focus, [data-focus-shell] input:focus-visible { box-shadow: none !important; outline: none !important; background: transparent !important; }
+[data-focus-shell]:focus-within { box-shadow: 0 0 0 3px rgba(6,69,201,0.12) !important; }
 [role="search"]:focus-within { border-color: rgba(6,69,201,0.55) !important; box-shadow: 0 0 0 3px rgba(6,69,201,0.12) !important; }
 
 /* Make pressables feel interactive on web — premium turkuaz his */
