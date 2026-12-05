@@ -421,3 +421,7 @@ verify_jwt = false
 
 [functions.trust-maintenance]
 verify_jwt = false
+
+# Depo hijyeni: pg_cron x-janitor-secret ya da yönetici oturumu (handler içinde doğrulanır).
+[functions.storage-janitor]
+verify_jwt = false
