@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { displayNameIssue } from "@/lib/display-name";
 import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -47,6 +48,7 @@ export function MobileProfileEditor() {
     if (name.trim().length < 2) { setError("Ad soyad en az 2 karakter olmalı."); return; }
     if (phone.trim() && !/^\+?[\d\s()-]{10,24}$/.test(phone.trim())) { setError("Geçerli bir telefon numarası gir."); return; }
     if(username&&!/^[a-z0-9_]{3,30}$/.test(username)||usernameIssue==="Bu kullanıcı adı kullanılıyor."){setError("Geçerli ve kullanılmayan bir kullanıcı adı seç.");return;}
+    {const issue=displayNameIssue(name);if(issue){setError(issue);return;}}
     if(website&&(!/^https:\/\/[^\s]+$/i.test(website)||website.length>200)){setError("Web sitesi https:// ile başlamalı ve en fazla 200 karakter olmalı.");return;}
     if(instagram&&!/^[A-Za-z0-9_.]{1,30}$/.test(instagram)){setError("Geçerli bir Instagram kullanıcı adı gir.");return;}
     locked.current = true; setSaving(true); setError("");

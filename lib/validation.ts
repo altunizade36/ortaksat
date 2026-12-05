@@ -1,3 +1,4 @@
+import { displayNameIssue } from "@/lib/display-name";
 import { parseListingMoney, LISTING_MONEY_ERROR } from "./listing-numbers";
 import { LISTING_TITLE_LIMITS, validateListingTitle } from "./listing-title";
 /**
@@ -116,6 +117,7 @@ export function validateSignUp(input: { name: string; email: string; password: s
   const errors: FieldError[] = [];
   const ne = lenError("name", sanitizeLine(input.name, LIMITS.name.max), LIMITS.name.min, LIMITS.name.max, "Ad Soyad");
   if (ne) errors.push(ne);
+  else { const issue = displayNameIssue(input.name ?? ""); if (issue) errors.push({ field: "name", message: issue }); }
   if (!isValidEmail(input.email)) errors.push({ field: "email", message: "Geçerli bir e-posta girin." });
   const pw = input.password ?? "";
   if (pw.length < LIMITS.password.min) {

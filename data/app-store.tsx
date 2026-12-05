@@ -2846,6 +2846,9 @@ export function StoreProvider({ children }: PropsWithChildren) {
         if (!isAuthenticated) { setAuthError("Teklif vermek için giriş yapmalısın."); return { ok: false, error: "Giriş gerekli." }; }
         if (sellerId === currentUser.id) return { ok: false, error: "Kendi ilanına teklif veremezsin." };
         if (!(amount > 0)) return { ok: false, error: "Geçerli bir tutar gir." };
+        // Teklif ilan fiyatını aşamaz (sunucuda guard_offer_amount da zorlar).
+        const offerListing = listings.find((l) => l.id === listingId);
+        if (offerListing && offerListing.price > 0 && amount > offerListing.price) return { ok: false, error: "Teklif ilan fiyatını aşamaz." };
         const res = await createOfferLive({ listingId, sellerId, amount, note });
         if (res.ok) { const rows = await fetchOffersResultLive(); if (rows) setOffers(rows); } // sunucudan tazele (id/created_at gerçek); okuma başarısızsa eldekini EZME
         return res;

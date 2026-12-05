@@ -311,6 +311,8 @@ function howItWorksLd() {
   }
 }
 
+// JSON-LD gövdesinde "</script" dizisi etiketi erken kapatıp HTML enjeksiyonuna yol açar (ör. blog başlığı).
+const ldSafe = (j) => String(j).replace(/</g, "\\u003c");
 const escText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escAttr = (s) => escText(s).replace(/"/g, "&quot;");
 
@@ -347,7 +349,7 @@ function patch(file, meta) {
     if (!/rel="canonical"/i.test(html)) inject.push(`<link rel="canonical" href="${escAttr(url)}"/>`);
   }
   if (noindex && !/name="robots"/i.test(html)) inject.push('<meta name="robots" content="noindex, follow"/>');
-  if (jsonld) inject.push(`<script type="application/ld+json">${jsonld}</script>`);
+  if (jsonld) inject.push(`<script type="application/ld+json">${ldSafe(jsonld)}</script>`);
 
   if (inject.length) html = html.replace(/<\/head>/i, `${inject.join("")}</head>`);
 
@@ -479,7 +481,7 @@ function rewriteSeoHead(fp, { title, description, canonicalUrl, jsonld, noindex,
     `<meta name="twitter:title" content="${escAttr(title)}"/>`,
     `<meta name="twitter:description" content="${escAttr(description)}"/>`,
     `<meta name="twitter:image" content="${escAttr(shareImg)}"/>`,
-    ...jsonld.map((j) => `<script type="application/ld+json">${j}</script>`)
+    ...jsonld.map((j) => `<script type="application/ld+json">${ldSafe(j)}</script>`)
   ].join("");
 
   html = html.replace(/<\/head>/i, `${block}</head>`);

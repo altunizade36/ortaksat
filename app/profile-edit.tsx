@@ -25,6 +25,7 @@ import { actionLabel, fetchLoginHistory, type LoginEvent } from "@/lib/security-
 import { useStore } from "@/lib/use-store";
 import { supabase } from "@/lib/supabase";
 import { passwordStrength } from "@/lib/validation";
+import { displayNameIssue } from "@/lib/display-name";
 import { isMobileApp } from "@/lib/mobile-app";
 import { MobileProfileEditor } from "@/components/mobile/profile-editor";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
@@ -177,6 +178,8 @@ function ProfileEditScreenInner() {
   }
 
   async function saveStore() {
+    const storeIssue = displayNameIssue(storeName.trim() || currentUser.name);
+    if (storeIssue) { Alert.alert(translateCopy("Mağaza adı kullanılamaz", language), translateCopy(storeIssue, language)); return; }
     setStoreSaving(true);
     // OrtakSat PARA TUTMAZ: IBAN/ödeme bilgisi toplanmaz. Komisyon ödemesi ortak ile satıcı
     // arasında Platform DIŞINDA, doğrudan yapılır. Burada yalnız mağaza adı güncellenir.
@@ -253,6 +256,11 @@ function ProfileEditScreenInner() {
   async function submit() {
     if (!name.trim()) {
       Alert.alert(translateCopy("Ad gerekli", language), translateCopy("Profil adını boş bırakamazsın.", language));
+      return;
+    }
+    const nameIssue = displayNameIssue(name);
+    if (nameIssue) {
+      Alert.alert(translateCopy("Ad kullanılamaz", language), translateCopy(nameIssue, language));
       return;
     }
     // Telefon biçim doğrulaması: eskiden "abc" gibi geçersiz metin de kaydediliyor + telefon-doğrulamayı

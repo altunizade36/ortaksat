@@ -21,6 +21,7 @@ import { hasSeenWelcome, markWelcomeSeen } from "@/lib/onboarding";
 import { setRememberSession } from "@/lib/supabase";
 import { useStore } from "@/lib/use-store";
 import { passwordStrength } from "@/lib/validation";
+import { displayNameIssue } from "@/lib/display-name";
 import { MobileSelect } from "@/components/mobile/ui";
 import { TR_PROVINCES } from "@/lib/cities";
 import { categoryTree } from "@/lib/category-tree";
@@ -347,6 +348,12 @@ export default function AuthScreen() {
       const cap = joined.charAt(0).toUpperCase() + joined.slice(1);
       const msg = language === "en" ? `${cap} required.` : `${cap} gerekli.`;
       setFormError(msg);
+      return;
+    }
+    // Görünen ad kuralları (yönetici/destek taklidi, kod karakteri, bağlantı vb.) — sunucu da zorlar.
+    const nameIssue = displayNameIssue(isBusiness ? businessName : fullName) ?? (isBusiness ? displayNameIssue(fullName) : null);
+    if (nameIssue) {
+      setFormError(translateCopy(nameIssue, language));
       return;
     }
     const strength = passwordStrength(password);

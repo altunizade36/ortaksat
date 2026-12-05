@@ -2079,6 +2079,8 @@ export async function createOfferLive(input: { listingId: string; sellerId: stri
   if (error) {
     // 23505 = benzersizlik → zaten bekleyen teklifi var.
     if (error.code === "23505") return { ok: false, error: "Bu ilana zaten bekleyen bir teklifin var." };
+    // 22023 = sunucu kuralı (ör. "Teklif ilan fiyatını aşamaz.") → metni aynen göster.
+    if (error.code === "22023" && error.message) return { ok: false, error: error.message };
     console.warn("offer insert failed", error);
     return { ok: false, error: "Teklif gönderilemedi. Tekrar dene." };
   }
