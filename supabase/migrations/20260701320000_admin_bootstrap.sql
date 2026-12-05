@@ -21,4 +21,5 @@ $function$;
 
 -- Ilk admini ata (artik hic admin olmadigi icin trigger izin verir).
 update public.profiles set role = 'admin', status = 'active'
-where id = (select id from auth.users where lower(email) = lower('m.36fatih36@gmail.com'));
+where id = (select id from auth.users where lower(email) = lower(current_setting('app.bootstrap_admin_email', true)));
+-- (Kurucu e-postası depoda tutulmaz; ilk kurulumda app.bootstrap_admin_email ayarıyla verilir. Canlıda zaten uygulandı.)

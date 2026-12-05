@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@/components/icons";
-import { useState } from "react";
-import { Text, View } from "react-native";
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Polyline, Stop, Text as SvgText } from "react-native-svg";
+import { useEffect, useId, useRef, useState } from "react";
+import { AccessibilityInfo, Text, View } from "react-native";
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
 
 import { colors } from "@/components/colors";
 
@@ -15,6 +15,94 @@ export const money = (n: number) => (n >= 1_000_000 ? `₺${(n / 1_000_000).toFi
 const fmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${(n / 1000).toFixed(0)}B` : new Intl.NumberFormat("tr-TR").format(Math.round(n)));
 
 
+// ---- GİRİŞ ANİMASYONU ----
+// Grafik İLK çizildiğinde 0→1 ilerler (easeOutCubic). Veri 30 sn'de bir yenilenince TEKRAR oynamaz
+// (titreme olmaz). "Hareketi azalt" açıksa doğrudan 1. requestAnimationFrame: web + native aynı.
+let reduceMotion: boolean | null = null;
+AccessibilityInfo.isReduceMotionEnabled?.().then((v) => { reduceMotion = v; }).catch(() => { reduceMotion = false; });
+export function useGrow(duration = 900, delay = 0): number {
+  const [t, setT] = useState(reduceMotion ? 1 : 0);
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || reduceMotion) { setT(1); return; }
+    let raf = 0; let start = 0;
+    const tick = (now: number) => {
+      if (!start) start = now;
+      const k = Math.min(1, Math.max(0, (now - start - delay) / duration));
+      setT(1 - Math.pow(1 - k, 3));
+      if (k < 1) raf = requestAnimationFrame(tick); else done.current = true;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [duration, delay]);
+  return t;
+}
+
+/** Yumuşak eğri (monotone cubic, Fritsch–Carlson): tepe aşmaz → veri olmayan "hayalet" tepe çizmez. */
+export function smoothPath(pts: Array<[number, number]>): string {
+  const n = pts.length;
+  if (n === 0) return "";
+  if (n < 3) return pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ");
+  const dx: number[] = [], m: number[] = [], t: number[] = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = dx[i] ? (pts[i + 1][1] - pts[i][1]) / dx[i] : 0; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${pts[i][0] + h},${pts[i][1] + t[i] * h} ${pts[i + 1][0] - h},${pts[i + 1][1] - t[i + 1] * h} ${pts[i + 1][0]},${pts[i + 1][1]}`;
+  }
+  return d;
+}
+
+/** KPI kutusu için küçük eğilim çizgisi (eksen/etiket yok; yalnız şekil). */
+export function Sparkline({ values, color = CAT[3], width = 96, height = 30 }: { values: number[]; color?: string; width?: number; height?: number }) {
+  const g = useGrow(1000);
+  const gid = `sp${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  if (values.length < 2) return null;
+  const max = Math.max(1, ...values), min = Math.min(0, ...values);
+  const x = (i: number) => 2 + ((width - 4) * i) / (values.length - 1);
+  const y = (v: number) => height - 3 - ((v - min) / (max - min || 1)) * (height - 6) * g;
+  const pts = values.map((v, i) => [x(i), y(v)] as [number, number]);
+  const line = smoothPath(pts);
+  return (
+    <Svg width={width} height={height}>
+      <Defs>
+        <LinearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={color} stopOpacity={0.25} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Path d={`${line} L${x(values.length - 1)},${height} L${x(0)},${height} Z`} fill={`url(#${gid})`} />
+      <Path d={line} fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r={2.6} fill={color} />
+    </Svg>
+  );
+}
+
+/** Yüzde halkası (0–100): dolarak gelir; ortada değer. Oran kartları için. */
+export function RingGauge({ pct, color = CAT[0], size = 54, stroke = 6, label }: { pct: number; color?: string; size?: number; stroke?: number; label?: string }) {
+  const g = useGrow(1100);
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(100, pct)) * g;
+  return (
+    <View style={{ height: size, width: size }}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.line} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
+      <View style={{ alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 }}>
+        <Text style={{ color: colors.ink, fontSize: size > 60 ? 15 : 12, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{label ?? `%${Math.round(p)}`}</Text>
+      </View>
+    </View>
+  );
+}
+
 // ---- Çok-segmentli DONUT (referans: satış tipi / ödeme modu) ----
 function polar(cx: number, cy: number, r: number, a: number) { const rad = ((a - 90) * Math.PI) / 180; return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }; }
 function arc(cx: number, cy: number, rO: number, rI: number, a0: number, a1: number) {
@@ -24,15 +112,16 @@ function arc(cx: number, cy: number, rO: number, rI: number, a0: number, a1: num
 }
 export function DonutChart({ data, size = 168, centerTop, centerBottom }: { data: Array<{ label: string; value: number; color?: string }>; size?: number; centerTop?: string; centerBottom?: string }) {
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
+  const g = useGrow(1000);
   const rO = size / 2, rI = size * 0.31, cx = size / 2, cy = size / 2;
   let acc = 0;
-  const segs = total > 0 ? data.map((d, i) => { const frac = Math.max(0, d.value) / total; const a0 = acc * 360; acc += frac; const a1 = acc * 360; return { d, i, a0, a1: Math.min(a1, 359.999), frac }; }) : [];
+  const segs = total > 0 ? data.map((d, i) => { const frac = Math.max(0, d.value) / total; const a0 = acc * 360 * g; acc += frac; const a1 = acc * 360 * g; return { d, i, a0, a1: Math.min(a1, 359.999), frac }; }).filter((sg) => sg.a1 - sg.a0 > 0.05) : [];
   return (
     <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 14, justifyContent: "center" }}>
       <View style={{ height: size, width: size }}>
         <Svg width={size} height={size}>
           {total === 0 ? <Circle cx={cx} cy={cy} r={(rO + rI) / 2} stroke={colors.line} strokeWidth={rO - rI} fill="none" /> : null}
-          {segs.map((s) => <Path key={s.i} d={arc(cx, cy, rO - 1, rI, s.a0, s.a1)} fill={s.d.color ?? CAT[s.i % CAT.length]} />)}
+          {segs.map((s) => <Path key={s.i} d={arc(cx, cy, rO - 1, rI, s.a0, s.a1)} fill={s.d.color ?? CAT[s.i % CAT.length]} stroke={colors.surface} strokeWidth={segs.length > 1 ? 1.5 : 0} />)}
           <Circle cx={cx} cy={cy} r={rI} fill={colors.surface} />
         </Svg>
         <View style={{ alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 }}>
@@ -57,14 +146,16 @@ export function DonutChart({ data, size = 168, centerTop, centerBottom }: { data
 // ---- ÇİZGİ + ALAN grafiği (referans: lead generation / visits per month) ----
 export function LineAreaChart({ points, color = CAT[0], height = 190, width = 560, valueFmt }: { points: Array<{ label: string; value: number }>; color?: string; height?: number; width?: number; valueFmt?: (n: number) => string }) {
   const [hover, setHover] = useState<number | null>(null);
+  const g = useGrow();
+  const gid = `ag${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const max = niceMax(Math.max(4, ...points.map((p) => p.value)));
   const padL = 38, padB = 22, padT = 8, padR = 8;
   const plotW = width - padL - padR, plotH = height - padB - padT;
   const n = points.length;
   const x = (i: number) => padL + (n <= 1 ? plotW / 2 : (plotW * i) / (n - 1));
-  const y = (v: number) => padT + plotH - (v / max) * plotH;
-  const line = points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ");
-  const area = `${padL},${padT + plotH} ${line} ${x(n - 1)},${padT + plotH}`;
+  const y = (v: number) => padT + plotH - (v / max) * plotH * g;
+  const line = smoothPath(points.map((p, i) => [x(i), y(p.value)] as [number, number]));
+  const area = `${line} L${x(n - 1)},${padT + plotH} L${x(0)},${padT + plotH} Z`;
   const ticks = 4;
   const vf = valueFmt ?? fmt;
   const onMove = (e: { nativeEvent?: { offsetX?: number; locationX?: number } }) => {
@@ -78,7 +169,7 @@ export function LineAreaChart({ points, color = CAT[0], height = 190, width = 56
     <View style={{ position: "relative" }} onTouchStart={onMove} onTouchMove={onMove} {...({ onMouseMove: onMove, onMouseLeave: () => setHover(null) } as Record<string, unknown>)}>
       <Svg width={width} height={height}>
         <Defs>
-          <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={color} stopOpacity={0.28} />
             <Stop offset="1" stopColor={color} stopOpacity={0.02} />
           </LinearGradient>
@@ -92,8 +183,8 @@ export function LineAreaChart({ points, color = CAT[0], height = 190, width = 56
             </G>
           );
         })}
-        {n > 1 ? <Polyline points={area} fill="url(#areaGrad)" stroke="none" /> : null}
-        <Polyline points={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {n > 1 ? <Path d={area} fill={`url(#${gid})`} stroke="none" /> : null}
+        <Path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         {hover != null ? <Line x1={hx} y1={padT} x2={hx} y2={padT + plotH} stroke={colors.muted} strokeWidth={1} strokeDasharray="3 3" opacity={0.55} /> : null}
         {points.map((p, i) => <Circle key={i} cx={x(i)} cy={y(p.value)} r={hover === i ? 4.5 : n > 20 ? 0 : 3} fill={hover === i ? color : colors.surface} stroke={color} strokeWidth={2} />)}
         {points.map((p, i) => (n <= 14 || i % Math.ceil(n / 10) === 0) ? <SvgText key={`l${i}`} x={x(i)} y={height - 6} fontSize={8.5} fontWeight="800" fill={colors.muted} textAnchor="middle">{p.label}</SvgText> : null)}
@@ -113,12 +204,14 @@ export function LineAreaChart({ points, color = CAT[0], height = 190, width = 56
 // ince 2px çizgi, tabular y-etiket, yalnız uç-noktada işaretçi (her noktada değil).
 export function MultiLineChart({ labels, series, height = 200, width = 560, valueFmt }: { labels: string[]; series: Array<{ label: string; color: string; values: number[] }>; height?: number; width?: number; valueFmt?: (n: number) => string }) {
   const [hover, setHover] = useState<number | null>(null);
+  const g = useGrow();
+  const gid = `ml${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values)));
   const padL = 34, padB = 22, padT = 8, padR = 12;
   const plotW = width - padL - padR, plotH = height - padB - padT;
   const n = labels.length;
   const x = (i: number) => padL + (n <= 1 ? plotW / 2 : (plotW * i) / (n - 1));
-  const y = (v: number) => padT + plotH - (v / max) * plotH;
+  const y = (v: number) => padT + plotH - (v / max) * plotH * g;
   const ticks = 4;
   const vf = valueFmt ?? fmt;
   // Web hover: fareyle en yakın günü bul → crosshair + tooltip (dataviz interaktivite katmanı).
@@ -145,8 +238,20 @@ export function MultiLineChart({ labels, series, height = 200, width = 560, valu
               </G>
             );
           })}
+          {/* İlk seri (ana metrik) hafif dolgulu; diğerleri yalnız çizgi — üst üste binen dolgular okunmaz. */}
+          {series[0] && n > 1 ? (
+            <>
+              <Defs>
+                <LinearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={series[0].color} stopOpacity={0.16} />
+                  <Stop offset="1" stopColor={series[0].color} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Path d={`${smoothPath(series[0].values.map((v, i) => [x(i), y(v)] as [number, number]))} L${x(n - 1)},${padT + plotH} L${x(0)},${padT + plotH} Z`} fill={`url(#${gid})`} />
+            </>
+          ) : null}
           {series.map((s) => (
-            <Polyline key={s.label} points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <Path key={s.label} d={smoothPath(s.values.map((v, i) => [x(i), y(v)] as [number, number]))} fill="none" stroke={s.color} strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
           ))}
           {hover != null ? (
             <G>
@@ -178,6 +283,7 @@ export function MultiLineChart({ labels, series, height = 200, width = 560, valu
 export function HBarChart({ data, valueFmt, rank }: { data: Array<{ label: string; value: number; color?: string }>; valueFmt?: (n: number) => string; rank?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const vf = valueFmt ?? fmt;
+  const g = useGrow(800);
   return (
     <View style={{ gap: 9 }}>
       {data.map((d, i) => (
@@ -188,7 +294,7 @@ export function HBarChart({ data, valueFmt, rank }: { data: Array<{ label: strin
             <Text style={{ color: colors.muted, fontSize: 12.5, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{vf(d.value)}</Text>
           </View>
           <View style={{ backgroundColor: colors.surfaceAlt, borderRadius: 999, height: 9, marginLeft: rank ? 21 : 0, overflow: "hidden" }}>
-            <View style={{ backgroundColor: d.color ?? CAT[i % CAT.length], borderRadius: 999, height: 9, width: `${Math.max(3, Math.round((d.value / max) * 100))}%` }} />
+            <View style={{ backgroundColor: d.color ?? CAT[i % CAT.length], borderRadius: 999, height: 9, width: `${Math.max(3, Math.round((d.value / max) * 100 * g))}%` }} />
           </View>
         </View>
       ))}
@@ -209,10 +315,11 @@ export function ResponsiveLineArea(props: { points: Array<{ label: string; value
 // ---- HUNİ (ortak-satış hunisi): daralan yatay barlar + adım-adım dönüşüm % ----
 export function FunnelChart({ data, showRate = true }: { data: Array<{ label: string; value: number; color?: string }>; showRate?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
+  const g = useGrow(900);
   return (
     <View style={{ gap: 11 }}>
       {data.map((d, i) => {
-        const w = Math.max(8, Math.round((d.value / max) * 100));
+        const w = Math.max(8, Math.round((d.value / max) * 100 * g));
         const prev = i === 0 ? d.value : data[i - 1].value;
         const rate = prev ? Math.round((d.value / prev) * 100) : 100;
         const color = d.color ?? CAT[i % CAT.length];

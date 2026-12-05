@@ -384,6 +384,8 @@ export function AdminActivity({ onData, onOverview, onMsgStats, onNavigate, ts }
   const canCompare = prev7.length === 6 && last7.length === 6;
   const today = days[days.length - 1];
   const yesterday = days[days.length - 2];
+  // KPI eğilim çizgisi: son 14 günün gerçek günlük değerleri (sunucu serisi).
+  const sp = (f: (d: DayPoint) => number) => days.slice(-14).map((d) => Number(f(d)) || 0);
   const cmp = (pick: (d: DayPoint) => number) => (canCompare ? deltaOf(sum(last7.map(pick)), sum(prev7.map(pick))) : undefined);
   const WEEK = "son 6 tam gün ↔ önceki 6";
   // Kayan pencereler (son 24 saat / son 7×24 saat ↔ hemen öncesi): iki taraf da TAM dönem, sunucuda sayılır.
@@ -452,10 +454,10 @@ export function AdminActivity({ onData, onOverview, onMsgStats, onNavigate, ts }
       {/* KPI — kullanıcı & içerik */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <KpiTile label="Şu an aktif" value={fmt(data.live_now)} live icon="access-point" sub="son 5 dakika · kim olduğunu gör" onPress={go("users")} />
-        <KpiTile label="Bugün aktif" value={fmt(data.active_today)} icon="account-clock-outline" sub={yesterday ? `dün ${fmt(yesterday.active)}` : undefined} onPress={go("users")} />
-        <KpiTile label="Toplam kullanıcı" value={fmt(data.total_users)} icon="account-group" delta={cmp((d) => d.signups)} deltaLabel={`yeni kayıt · ${WEEK}`} sub={`+${fmt(data.new_7d)} son 7 gün · bugün +${fmt(data.new_today)}`} onPress={go("users")} />
+        <KpiTile label="Bugün aktif" value={fmt(data.active_today)} icon="account-clock-outline" spark={sp((d) => d.active)} sub={yesterday ? `dün ${fmt(yesterday.active)}` : undefined} onPress={go("users")} />
+        <KpiTile label="Toplam kullanıcı" value={fmt(data.total_users)} icon="account-group" spark={sp((d) => d.signups)} delta={cmp((d) => d.signups)} deltaLabel={`yeni kayıt · ${WEEK}`} sub={`+${fmt(data.new_7d)} son 7 gün · bugün +${fmt(data.new_today)}`} onPress={go("users")} />
         <KpiTile label="Aktif ilan" value={fmt(data.listings_active)} icon="storefront-outline" sub={`${fmt(data.listings_total)} toplam`} onPress={go("listings")} />
-        <KpiTile label="Yeni ilan (7 gün)" value={fmt(data.listings_new_7d)} icon="file-plus-outline" delta={cmp((d) => d.listings)} deltaLabel={WEEK} sub={`bugün +${fmt(today?.listings ?? 0)}`} onPress={go("listings")} />
+        <KpiTile label="Yeni ilan (7 gün)" value={fmt(data.listings_new_7d)} icon="file-plus-outline" spark={sp((d) => d.listings)} delta={cmp((d) => d.listings)} deltaLabel={WEEK} sub={`bugün +${fmt(today?.listings ?? 0)}`} onPress={go("listings")} />
         <KpiTile label="Mesaj (24 saat)" value={msgStats ? fmt(msgStats.messages_24h) : t ? fmt(t.messages_24h) : null} icon="message-text-outline" delta={t ? deltaOf(t.messages_24h, t.messages_prev_24h) : undefined} deltaLabel="son 24 saat ↔ önceki 24 saat" sub={msgStats ? `${fmt(msgStats.messages)} toplam · ${fmt(msgStats.conversations)} görüşme` : undefined} onPress={go("messages")} />
         <KpiTile label="Ortaklık başvurusu" value={fmt(data.partnerships_pending)} icon="handshake-outline" tone={data.partnerships_pending > 0 ? "warning" : "brand"} sub={`${fmt(data.partnerships_active)} aktif · ${fmt(data.partnerships_total)} toplam`} onPress={go("partnerships")} />
         <KpiTile label="Talep (lead)" value={leadsTotal != null ? fmt(leadsTotal) : null} icon="account-arrow-right-outline" delta={t ? deltaOf(t.leads_7d, t.leads_prev_7d) : undefined} deltaLabel={ROLL7} sub={t ? `+${fmt(t.leads_7d)} son 7 gün · toplam kayıt` : "toplam kayıt"} onPress={go("records")} />
@@ -463,10 +465,10 @@ export function AdminActivity({ onData, onOverview, onMsgStats, onNavigate, ts }
       {/* KPI — para akışı & güven. Platform para TUTMAZ; akan parayı izler. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <KpiTile label="Sipariş" value={fmt(data.orders_total)} icon="cart-check" delta={t ? deltaOf(t.orders_7d, t.orders_prev_7d) : undefined} deltaLabel={ROLL7} sub={t ? `+${fmt(t.orders_7d)} son 7 gün · toplam sipariş kaydı` : "toplam sipariş kaydı"} onPress={go("commissions")} />
-        <KpiTile label="GMV (satış değeri)" value={money(data.gmv)} icon="cash-multiple" delta={cmp((d) => d.gmv)} deltaLabel={WEEK} sub={`son 7 gün ${money(data.gmv_7d)}`} onPress={go("commissions")} />
+        <KpiTile label="GMV (satış değeri)" value={money(data.gmv)} icon="cash-multiple" spark={sp((d) => d.gmv)} delta={cmp((d) => d.gmv)} deltaLabel={WEEK} sub={`son 7 gün ${money(data.gmv_7d)}`} onPress={go("commissions")} />
         <KpiTile label="Bekleyen komisyon" value={money(pendingComm)} icon="cash-clock" tone={pendingComm > 0 ? "warning" : "brand"} sub="satıcı → ortak, ödenmemiş" onPress={go("commissions")} />
         <KpiTile label="Ödenen komisyon" value={money(data.commission_paid_amount)} icon="cash-check" tone="success" sub={`${fmt(data.commissions_paid)} ödeme kaydı`} onPress={go("commissions")} />
-        <KpiTile label="Komisyon (7 gün)" value={money(data.commission_7d)} icon="receipt-text-outline" delta={cmp((d) => d.commission)} deltaLabel={WEEK} sub={`${money(data.commission_amount)} toplam`} onPress={go("commissions")} />
+        <KpiTile label="Komisyon (7 gün)" value={money(data.commission_7d)} icon="receipt-text-outline" spark={sp((d) => d.commission)} delta={cmp((d) => d.commission)} deltaLabel={WEEK} sub={`${money(data.commission_amount)} toplam`} onPress={go("commissions")} />
         <KpiTile label="Açık şikayet" value={fmt(data.open_reports)} icon="flag-outline" tone={data.open_reports > 0 ? "danger" : "success"} goodWhenDown delta={t ? deltaOf(t.reports_7d, t.reports_prev_7d) : undefined} deltaLabel={`yeni şikayet · ${ROLL7}`} sub={overview ? `${fmt(overview.reports_total)} toplam` : data.open_reports > 0 ? "işlem bekliyor" : "bekleyen yok"} onPress={go("complaints")} />
       </View>
 

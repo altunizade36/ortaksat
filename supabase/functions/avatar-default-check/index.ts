@@ -24,8 +24,18 @@ async function isGoogleDefault(url: string): Promise<boolean | null> {
   }
 }
 
+// Sabit sürede karşılaştırma (zamanlama ile gizli anahtar tahmini yapılamaz) — trust-maintenance ile aynı.
+async function equalSecret(a: string, b: string) {
+  const hashes = await Promise.all([a, b].map((s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+  const x = new Uint8Array(hashes[0]), y = new Uint8Array(hashes[1]);
+  let mismatch = 0;
+  for (let i = 0; i < x.length; i++) mismatch |= x[i] ^ y[i];
+  return mismatch === 0;
+}
+
 Deno.serve(async (req) => {
-  if (!SECRET || req.headers.get("x-avatar-secret") !== SECRET) return new Response("yetkisiz", { status: 401 });
+  const supplied = req.headers.get("x-avatar-secret") ?? "";
+  if (!SECRET || supplied.length > 256 || !(await equalSecret(SECRET, supplied))) return new Response("yetkisiz", { status: 401 });
   const profiles: Array<{ id: string; avatar_url: string }> = await fetch(`${BASE}/rest/v1/profiles?select=id,avatar_url&avatar_url=like.*googleusercontent.com*&limit=500`, { headers: H }).then((r) => r.json());
   const checked: Array<{ url: string }> = await fetch(`${BASE}/rest/v1/avatar_checks?select=url`, { headers: H }).then((r) => r.json());
   const seen = new Set(checked.map((c) => c.url));

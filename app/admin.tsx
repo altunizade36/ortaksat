@@ -9,10 +9,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Alert } from "@/lib/alert";
 
 import { AdminActivity, RootCategoryCard, ServerTrendCard, TopSellersCard, useAdminTimeseries, type AdminAnalytics, type AdminMsgStats, type AdminTsState } from "@/components/admin-activity";
-import { ADMIN_CARD, ADMIN_INPUT, ActionButton, AdminWideCtx, NoData, Pager, usePager } from "@/components/admin-kit";
+import { ADMIN_CARD, ADMIN_INPUT, ActionButton, AdminWideCtx, CountUp, NoData, Pager, usePager } from "@/components/admin-kit";
 import { MemberJoinedCell, MemberOverviewPanel, MemberSeenCell, isMemberOnline, memberDateTime, memberRelative, platformLabel, providerLabel, useMemberOverview } from "@/components/admin-members";
 import { AuthRequired } from "@/components/auth-gate";
-import { DonutChart, HBarChart, ResponsiveLineArea, money as fmtMoney } from "@/components/charts";
+import { DonutChart, HBarChart, ResponsiveLineArea, RingGauge, money as fmtMoney } from "@/components/charts";
 import { colors } from "@/components/colors";
 import { EmptyState, PressLink } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -21,6 +21,7 @@ import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { downloadCsv } from "@/lib/csv-export";
 import { getDistrict, getProvince } from "@/lib/locations";
 import { computeListingRisk } from "@/lib/risk";
+import { AdminAuditLogSection } from "@/components/admin-audit-log";
 import { fetchAdminAudit, fetchAdminReportsPage, type AuditEntry, type DbBlogPost, type DbContentPage, type DbSeoSetting, type ExtraCategory } from "@/lib/supabase-data";
 import { purgeDeletedAccountFiles } from "@/lib/account-purge";
 import { adminBroadcastLive, adminResolveAccountDeletionLive, fetchAdminAccountDeletionsLive, type AdminAccountDeletion, adminClosePartnerRequest, adminDeleteQuestion, adminModerateReview, adminSetPartnershipStatus, fetchAdminMessageStats, fetchAdminMessages, fetchAdminOverview, fetchAdminPartnerships, fetchAdminSiteRecords, type AdminMessageRow, type AdminOverview, type AdminPartnershipRow, type AdminSiteRecords, adminSetListingLimit } from "@/lib/live-service";
@@ -33,7 +34,7 @@ import { nameInitial } from "@/lib/name-initial";
 
 type Section =
   | "dashboard" | "users" | "listings" | "partnerships" | "complaints" | "categories" | "locations"
-  | "messages" | "commissions" | "records" | "stats" | "notifications" | "content" | "blog" | "seo" | "settings" | "reports" | "support";
+  | "messages" | "commissions" | "records" | "stats" | "notifications" | "content" | "blog" | "seo" | "settings" | "reports" | "support" | "adminlog";
 
 type NavItem = { key: Section; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string };
 const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
@@ -63,7 +64,8 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     { key: "seo", icon: "magnify-scan", label: "SEO Yönetimi" }
   ] },
   { title: "Sistem", items: [
-    { key: "settings", icon: "cog-outline", label: "Ayarlar" }
+    { key: "settings", icon: "cog-outline", label: "Ayarlar" },
+    { key: "adminlog", icon: "shield-lock-outline", label: "Yönetici İşlem Kaydı" }
   ] }
 ];
 const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
@@ -85,7 +87,8 @@ const SECTION_META: Record<Section, { title: string; description: string }> = {
   blog: { title: "Blog Yönetimi", description: "Yayın, taslak ve içerik düzenleme işlemleri" },
   seo: { title: "SEO Yönetimi", description: "Sayfa başlığı, açıklama ve indeksleme ayarları" },
   settings: { title: "Platform Ayarları", description: "Yayın kuralları, duyuru ve yönetici ayarları" },
-  reports: { title: "Raporlar ve Denetim", description: "Operasyon özeti, aktivite ve denetim kayıtları" }
+  reports: { title: "Raporlar ve Denetim", description: "Operasyon özeti, aktivite ve denetim kayıtları" },
+  adminlog: { title: "Yönetici İşlem Kaydı", description: "Yönetim ekibinin her değişikliği: kim, ne zaman, neyi neyden neye çevirdi (değiştirilemez)" }
 };
 
 // Güvenlik: mesajlarda geçince "riskli konuşma" işaretlenecek kelimeler.
@@ -655,7 +658,7 @@ function AdminScreenInner() {
         ) : null}
         {section === "dashboard" ? (
           <View style={{ gap: 18 }}>
-            <DashHero analytics={analytics} disputedN={disputedSalesN} name={currentUser.name} />
+            <DashHero analytics={analytics} disputedN={disputedSalesN} name={currentUser.name} onGo={selectSection} />
             <AdminActivity onData={setAnalytics} onOverview={setOverview} onMsgStats={setMsgStats} onNavigate={setSection} ts={ts} />
             <Dashboard
               listings={listings} users={users} notifications={notifications}
@@ -814,7 +817,12 @@ function AdminScreenInner() {
               {usersPg.slice.map((u) => {
                 const suspended = u.status === "suspended";
                 const isSelf = u.id === currentUser.id;
-                const roles: UserRole[] = ["user", "moderator", "admin"];
+                // Sunucu kuralıyla aynı (prevent_profile_role_escalation): yönetici rollerine yalnız süper yönetici dokunur.
+                const isSuper = currentUser.role === "super_admin";
+                const targetStaff = u.role === "admin" || u.role === "super_admin";
+                const roles: UserRole[] = isSuper ? ["user", "moderator", "admin"] : ["user", "moderator"];
+                const canRole = canManageUsers && !isSelf && u.role !== "super_admin" && (isSuper || !targetStaff);
+                const canStatus = canManageUsers && !isSelf && (isSuper || !(u.role === "moderator" || targetStaff));
                 const roleName = (r: UserRole) => (r === "user" ? "Üye" : r === "moderator" ? "Moderatör" : "Admin");
                 return (
                   <Row key={u.id} cols={USER_COLS} cells={[
@@ -824,7 +832,7 @@ function AdminScreenInner() {
                     </Pressable>,
                     <MemberJoinedCell iso={joinedAt(u)} nowMs={memberNow} />,
                     <MemberSeenCell info={members.byId.get(u.id)} nowMs={memberNow} />,
-                    canManageUsers && !isSelf ? (
+                    canRole ? (
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
                         {roles.map((r) => {
                           const on = (u.role ?? "user") === r || (r === "user" && !["moderator", "admin", "super_admin"].includes(u.role ?? "user"));
@@ -836,7 +844,7 @@ function AdminScreenInner() {
                         })}
                       </View>
                     ) : (
-                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{u.role === "admin" || u.role === "super_admin" ? "Admin" : u.role === "moderator" ? "Moderatör" : "Üye"}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{u.role === "super_admin" ? "Süper yönetici" : u.role === "admin" ? "Admin" : u.role === "moderator" ? "Moderatör" : "Üye"}</Text>
                     ),
                     <StatusBadge label={suspended ? "Askıda" : "Aktif"} tone={suspended ? "accent" : "success"} />,
                     canManageUsers && !isSelf ? (
@@ -856,12 +864,12 @@ function AdminScreenInner() {
                         {!u.verifiedPhone && !u.verifiedIdentity && !u.verifiedInstagram ? <Text style={{ color: colors.subtle, fontSize: 11, fontWeight: "600" }}>—</Text> : null}
                       </View>
                     ),
-                    canManageUsers && !isSelf ? (
+                    canStatus ? (
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: isWideWeb ? "flex-end" : "flex-start" }}>
                         <ActionButton tone={suspended ? "success" : "warning"} icon={suspended ? "account-check-outline" : "account-cancel-outline"} label={suspended ? "Aktifleştir" : "Askıya al"} busy={busy[`ust:${u.id}`]} onPress={() => confirmAction(`${u.name} ${suspended ? "yeniden aktifleştirilsin" : "askıya alınsın"} mı?${suspended ? "" : " Kullanıcı işlem yapamaz."}`, () => void run(`ust:${u.id}`, () => setUserStatus(u.id, suspended ? "active" : "suspended"), suspended ? "Kullanıcı aktifleştirildi" : "Kullanıcı askıya alındı"), suspended ? "Aktifleştir" : "Askıya al")} />
                         <ActionButton tone="soft" icon="bell-plus-outline" label="Bildirim" onPress={() => promptNotify(u.id, u.name)} />
                         <ActionButton tone="soft" icon="playlist-plus" label="İlan sınırı" busy={busy[`lq:${u.id}`]} onPress={() => promptListingLimit(u.id, u.name)} />
-                        <ActionButton tone="danger" icon="trash-can-outline" label="Sil" busy={busy[`ust:${u.id}`]} onPress={() => confirmAction(`${u.name} hesabı silinsin mi? Kullanıcı erişimi kapatılır.`, () => void run(`ust:${u.id}`, () => setUserStatus(u.id, "deleted"), "Hesap silindi"), "Hesabı sil")} />
+                        <ActionButton tone="danger" icon="trash-can-outline" label="Sil" busy={busy[`ust:${u.id}`]} onPress={() => confirmAction(`${u.name} hesabı silinsin mi? Kullanıcının erişimi ve açık oturumları kapatılır; işlem kayda geçer.`, () => void run(`ust:${u.id}`, () => setUserStatus(u.id, "deleted"), "Hesap silindi"), "Hesabı sil")} />
                       </View>
                     ) : <Text style={{ color: colors.subtle, fontSize: 11, fontWeight: "600" }}>—</Text>
                   ]} />
@@ -1428,6 +1436,10 @@ function AdminScreenInner() {
             <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", lineHeight: 19 }}>Site duyurusu ve platform ayarları yalnızca admin hesaplarına açıktır (sen moderatörsün). Bu değişiklikler moderatör rolüyle uygulanmaz.</Text>
           </Panel>
         ) : null}
+        {section === "adminlog" ? (
+          <AdminAuditLogSection onOpenUser={(id) => { setUserFilter("all"); setUserQuery(""); setDetailUserId(id); selectSection("users"); }} />
+        ) : null}
+
         {section === "settings" && canManageUsers ? (
           <View style={{ gap: 16 }}>
           <Panel title="Site Duyurusu" sub="Tüm sayfaların üstünde çıkan duyuru banner'ı">
@@ -1725,24 +1737,59 @@ function confirmAction(message: string, onYes: () => void, yesLabel = "Evet") {
 type StoreT = ReturnType<typeof useStore>;
 
 // Üst başlık: bölüm adı + açık iş sayısı. Sayı yalnız SUNUCU analitiğinden; yoksa "—".
-function DashHero({ analytics, disputedN, name }: { analytics: AdminAnalytics | null; disputedN: number; name?: string }) {
+function DashHero({ analytics, disputedN, name, onGo }: { analytics: AdminAnalytics | null; disputedN: number; name?: string; onGo: (s: Section) => void }) {
   const wide = useContext(AdminWideCtx);
-  const openWork = analytics ? analytics.listings_pending + analytics.open_reports + analytics.partnerships_pending + analytics.cat_suggestions + analytics.loc_suggestions + disputedN : null;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
+  const h = now.getHours();
+  const hello = h < 5 ? "İyi geceler" : h < 12 ? "Günaydın" : h < 18 ? "İyi günler" : "İyi akşamlar";
+  const DAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+  const MON = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+  const dateLine = `${now.getDate()} ${MON[now.getMonth()]} ${DAYS[now.getDay()]} · ${String(h).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  // Açık işler türüne göre; sıfır olanlar gösterilmez, her çip ilgili bölüme götürür.
+  const work: Array<{ label: string; n: number; go: Section; icon: keyof typeof MaterialCommunityIcons.glyphMap }> = analytics ? [
+    { label: "ilan onayı", n: analytics.listings_pending, go: "listings", icon: "clock-alert-outline" },
+    { label: "şikâyet", n: analytics.open_reports, go: "complaints", icon: "flag-outline" },
+    { label: "ortaklık başvurusu", n: analytics.partnerships_pending, go: "partnerships", icon: "handshake-outline" },
+    { label: "kategori önerisi", n: analytics.cat_suggestions, go: "categories", icon: "shape-plus" },
+    { label: "konum önerisi", n: analytics.loc_suggestions, go: "locations", icon: "map-marker-plus-outline" },
+    { label: "anlaşmazlık", n: disputedN, go: "commissions", icon: "scale-balance" }
+  ] : [];
+  const openWork = analytics ? work.reduce((s, w) => s + w.n, 0) : null;
+  const pending = work.filter((w) => w.n > 0);
   return (
-    <View style={{ alignItems: "center", backgroundColor: colors.primaryDark, borderRadius: 18, flexDirection: "row", flexWrap: "wrap", gap: 14, justifyContent: "space-between", padding: wide ? 22 : 16 }}>
-      <View style={{ flexBasis: 220, flexGrow: 1, flexShrink: 1, gap: 4, minWidth: 0 }}>
-        <Text style={{ color: "#FFFFFF", fontSize: wide ? 26 : 21, fontWeight: "900", letterSpacing: -0.5 }}>Yönetim Merkezi</Text>
-        <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 13, fontWeight: "600", lineHeight: 19 }}>
-          {name ? `Hoş geldin ${name}. ` : ""}Canlı sayılar, bekleyen işler ve moderasyon tek ekranda.
-        </Text>
-      </View>
-      <View style={{ alignItems: "center", backgroundColor: "rgba(255,255,255,0.12)", borderColor: "rgba(255,255,255,0.18)", borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
-        <MaterialCommunityIcons name={openWork ? "alert-circle-outline" : "check-decagram-outline"} size={20} color="#FFFFFF" />
-        <View>
-          <Text style={{ color: "#FFFFFF", fontSize: 19, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.3 }}>{openWork == null ? "—" : fmtN(openWork)}</Text>
-          <Text style={{ color: "rgba(255,255,255,0.72)", fontSize: 11.5, fontWeight: "700" }}>açık iş</Text>
+    <View style={{ backgroundColor: colors.primaryDark, borderRadius: 20, gap: 14, overflow: "hidden", padding: wide ? 24 : 16 }}>
+      {/* Dekor: yumuşak ışık halkaları (veri değil, yalnız arka plan) */}
+      <View pointerEvents="none" style={{ backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999, height: 260, position: "absolute", right: -70, top: -120, width: 260 }} />
+      <View pointerEvents="none" style={{ backgroundColor: "rgba(125,170,255,0.12)", borderRadius: 999, height: 180, position: "absolute", right: 140, top: 40, width: 180 }} />
+      <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 14, justifyContent: "space-between" }}>
+        <View style={{ flexBasis: 240, flexGrow: 1, flexShrink: 1, gap: 4, minWidth: 0 }}>
+          <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "700", letterSpacing: 0.3 }}>{dateLine}</Text>
+          <Text style={{ color: "#FFFFFF", fontSize: wide ? 26 : 21, fontWeight: "900", letterSpacing: -0.5 }}>{hello}{name ? `, ${name.split(" ")[0]}` : ""}</Text>
+          <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 13, fontWeight: "600", lineHeight: 19 }}>
+            {openWork == null ? "Canlı sayılar yükleniyor…" : openWork === 0 ? "Bekleyen iş yok; her şey yolunda." : "Bugün ilgilenmen gereken işler aşağıda."}
+          </Text>
+        </View>
+        <View style={{ alignItems: "center", backgroundColor: "rgba(255,255,255,0.12)", borderColor: "rgba(255,255,255,0.2)", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
+          <MaterialCommunityIcons name={openWork ? "alert-circle-outline" : "check-decagram-outline"} size={24} color="#FFFFFF" />
+          <View>
+            {openWork == null ? <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "900" }}>—</Text> : <CountUp value={fmtN(openWork)} style={{ color: "#FFFFFF", fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.4 }} />}
+            <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 11.5, fontWeight: "700" }}>açık iş</Text>
+          </View>
         </View>
       </View>
+      {pending.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {pending.map((w) => (
+            <Pressable key={w.label} accessibilityRole="button" accessibilityLabel={`${w.n} ${w.label}`} onPress={() => onGo(w.go)} style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ alignItems: "center", backgroundColor: pressed || hovered ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.12)", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 7 })}>
+              <MaterialCommunityIcons name={w.icon} size={15} color="#FFFFFF" />
+              <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{fmtN(w.n)}</Text>
+              <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "700" }}>{w.label}</Text>
+              <MaterialCommunityIcons name="chevron-right" size={14} color="rgba(255,255,255,0.7)" />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1833,7 +1880,8 @@ function Dashboard({ listings, users, notifications, pendingN, reportsN, pending
                 { label: "Şikayetleri incele", body: `${reportsN} açık kayıt`, icon: "shield-alert-outline" as const, go: "complaints" as Section },
                 { label: "Ortaklık talepleri", body: analytics ? `${analytics.partnerships_pending} başvuru` : "Başvuruları aç", icon: "handshake-outline" as const, go: "partnerships" as Section },
                 { label: "Komisyon kayıtları", body: `${disputedN} anlaşmazlık`, icon: "cash-multiple" as const, go: "commissions" as Section },
-                { label: "Raporlar ve denetim", body: "Aktivite ve denetim kaydı", icon: "chart-box-outline" as const, go: "reports" as Section }
+                { label: "Raporlar ve denetim", body: "Aktivite ve denetim kaydı", icon: "chart-box-outline" as const, go: "reports" as Section },
+                { label: "Yönetici işlem kaydı", body: "Kim, neyi, ne zaman değiştirdi", icon: "shield-lock-outline" as const, go: "adminlog" as Section }
               ].map((k) => (
                 <Pressable key={k.label} accessibilityRole="button" onPress={() => setSection(k.go)} style={({ pressed }) => ({ alignItems: "center", backgroundColor: pressed ? colors.primarySoft : colors.surfaceAlt, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 10, minHeight: 52, padding: 12 })}>
                   <MaterialCommunityIcons name={k.icon} size={20} color={colors.primary} />
@@ -1929,8 +1977,18 @@ function HealthCard({ label, value, detail, tone }: { label: string; value: stri
         </View>
         <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontSize: 12.5, fontWeight: "900" }}>{label}</Text>
       </View>
-      <Text numberOfLines={1} style={{ color: tone === "neutral" ? colors.ink : palette.fg, fontSize: 20, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{value}</Text>
-      <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{detail}</Text>
+      {/^%\d+$/.test(value) ? (
+        // Oran değerleri dolan halka olarak (rengi kartın durum tonu).
+        <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+          <RingGauge pct={Number(value.slice(1))} color={tone === "neutral" ? colors.primary : palette.fg} size={58} />
+          <Text numberOfLines={3} style={{ color: colors.muted, flex: 1, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{detail}</Text>
+        </View>
+      ) : (
+        <>
+          <Text numberOfLines={1} style={{ color: tone === "neutral" ? colors.ink : palette.fg, fontSize: 20, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{value}</Text>
+          <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600", lineHeight: 16 }}>{detail}</Text>
+        </>
+      )}
     </View>
   );
 }

@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Animated, Platform, Pressable, Text, View } from "react-native";
 
 import { colors } from "@/components/colors";
+import { Sparkline, useGrow } from "@/components/charts";
 
 /**
  * Admin paneli ortak UI kiti — tek kart/kutu/tablo dili (mobil-öncelikli).
@@ -166,11 +167,25 @@ export function deltaOf(current: number, previous: number): Delta {
 }
 
 /**
+ * Sayarak artan değer: "1.234", "₺12.500", "%45" gibi Türkçe gruplu TAM sayıları 0'dan hedefe sayar.
+ * Ondalık/kısaltmalı ("₺1,2M") ya da sayı olmayan değerler olduğu gibi yazılır (yanlış ara değer gösterilmez).
+ */
+export function CountUp({ value, style }: { value: string; style?: object }) {
+  const g = useGrow(900);
+  const m = /^([^\d]*)(\d{1,3}(?:\.\d{3})*|\d+)([^\d,]*)$/.exec(value);
+  if (!m) return <Text numberOfLines={1} style={style}>{value}</Text>;
+  const target = Number(m[2].replace(/\./g, ""));
+  const cur = Math.round(target * g);
+  const grouped = String(cur).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return <Text numberOfLines={1} style={style}>{`${m[1]}${grouped}${m[3]}`}</Text>;
+}
+
+/**
  * KPI kutusu — beyaz kart, marka mavisi ikon çipi, değer + etiket + (varsa) dönem farkı.
  * value null ise "—" + "veri yok" gösterir (sayı uydurulmaz).
  * goodWhenDown: şikayet/bekleyen iş gibi "azalması iyi" metriklerde renk ters çevrilir.
  */
-export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "brand", onPress, live, goodWhenDown }: { label: string; value: string | null; sub?: string; icon: IconName; delta?: Delta; deltaLabel?: string; tone?: "brand" | "danger" | "warning" | "success"; onPress?: () => void; live?: boolean; goodWhenDown?: boolean }) {
+export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "brand", onPress, live, goodWhenDown, spark }: { label: string; value: string | null; sub?: string; icon: IconName; delta?: Delta; deltaLabel?: string; tone?: "brand" | "danger" | "warning" | "success"; onPress?: () => void; live?: boolean; goodWhenDown?: boolean; spark?: number[] }) {
   const chip = tone === "danger" ? { bg: colors.accentSoft, fg: colors.accent } : tone === "warning" ? { bg: colors.goldSoft, fg: colors.goldInk } : tone === "success" ? { bg: colors.successSoft, fg: "#15803D" } : { bg: colors.primarySoft, fg: colors.primary };
   const good = delta ? (delta.dir === "flat" ? null : (delta.dir === "up") !== !!goodWhenDown) : null;
   const dFg = good == null ? colors.muted : good ? "#15803D" : colors.accent;
@@ -181,7 +196,7 @@ export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "br
       accessibilityLabel={`${label}: ${value ?? "veri yok"}`}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => ({ ...ADMIN_CARD, borderColor: pressed && onPress ? colors.primary : colors.line, flexBasis: 140, flexGrow: 1, flexShrink: 1, gap: 8, maxWidth: 360, minWidth: 132, padding: 14 })}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ ...ADMIN_CARD, borderColor: (pressed || hovered) && onPress ? colors.primary : colors.line, shadowOpacity: hovered && onPress ? 0.12 : 0.05, transform: [{ translateY: hovered && onPress ? -2 : 0 }], flexBasis: 140, flexGrow: 1, flexShrink: 1, gap: 8, maxWidth: 360, minWidth: 132, padding: 14 })}
     >
       <View style={{ alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between" }}>
         <View style={{ alignItems: "center", backgroundColor: chip.bg, borderRadius: 10, height: 34, justifyContent: "center", width: 34 }}>
@@ -199,7 +214,10 @@ export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "br
           </View>
         ) : null}
       </View>
-      <Text numberOfLines={1} style={{ color: value == null ? colors.subtle : colors.ink, fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.5 }}>{value ?? "—"}</Text>
+      <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: "space-between" }}>
+        {value == null ? <Text style={{ color: colors.subtle, fontSize: 24, fontWeight: "900" }}>—</Text> : <CountUp value={value} style={{ color: colors.ink, flexShrink: 1, fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.5 }} />}
+        {spark && spark.length > 1 && spark.some((v) => v > 0) ? <Sparkline values={spark} color={chip.fg} width={78} height={28} /> : null}
+      </View>
       <View style={{ gap: 2 }}>
         <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800" }}>{label}</Text>
         <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, fontWeight: "600" }}>{value == null ? "veri yok" : delta && deltaLabel ? deltaLabel : sub ?? " "}</Text>
