@@ -65,7 +65,7 @@ export function PinInput({ value, onChange, onSubmit, error, autoFocus = true, d
 
 export function AdminPinGate({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [status, setStatus] = useState<PinStatus | "missing" | "loading">("loading");
+  const [status, setStatus] = useState<PinStatus | "loading">("loading");
   const [pin, setPin] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [errTick, setErrTick] = useState(0);
@@ -73,12 +73,12 @@ export function AdminPinGate({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     const s = await adminUnlockStatus();
-    setStatus(s ?? { staff: true, unlocked: false, expiresAt: null, lockedUntil: null });
+    setStatus(s === "missing" || !s ? { staff: true, unlocked: false, expiresAt: null, lockedUntil: null } : s);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   // Süre dolunca kapı kendiliğinden geri gelir.
   useEffect(() => {
-    if (status === "loading" || status === "missing" || !status?.unlocked) return;
+    if (status === "loading" || !status?.unlocked) return;
     const t = setInterval(() => { void refresh(); }, 60_000);
     return () => clearInterval(t);
   }, [status, refresh]);
@@ -92,13 +92,11 @@ export function AdminPinGate({ children }: { children: ReactNode }) {
     setPin("");
     setErr(pinErrorText(r));
     setErrTick((n) => n + 1);
-    if (r.error === "missing") setStatus("missing");
   }, [busy, refresh]);
 
   const lock = useCallback(() => { void adminLock().then(refresh); }, [refresh]);
 
-  // Kod sistemi sunucuda yoksa (geçiş uygulanmadan önce) panel eskisi gibi açılır.
-  if (status === "missing") return <Ctx.Provider value={{ lock: () => {}, expiresAt: null, active: false }}>{children}</Ctx.Provider>;
+  // ŞÜPHEDE KAPALI: sunucu "kilit açık" demedikçe (hata, işlev yok, ağ sorunu dahil) panel çizilmez.
   if (status !== "loading" && status?.unlocked) return <Ctx.Provider value={{ lock, expiresAt: status.expiresAt, active: true }}>{children}</Ctx.Provider>;
 
   const locked = status !== "loading" && status?.lockedUntil;

@@ -108,7 +108,7 @@ export function AdminAuditLogSection({ onOpenUser }: { onOpenUser?: (id: string)
     setLoading(false);
     if (error) {
       // İşlev henüz yoksa (geçiş uygulanmadı) dürüstçe söyle; başka hata = boş liste.
-      if (/admin_audit_feed|function|schema cache|PGRST202/i.test(`${error.message} ${error.code}`)) setMissing(true);
+      if (error.code === "PGRST202" || /could not find the function|schema cache/i.test(error.message ?? "")) setMissing(true);
       setRows((r) => r ?? []);
       return;
     }
