@@ -23,7 +23,7 @@ import { autoFillListing } from "@/lib/listing-autofill";
 import { formatLocation, getProvince, resolveProvinceByName, districtsOfProvince } from "@/lib/locations";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { downloadCsv } from "@/lib/csv-export";
-import { uploadListingImage, fetchMyListingSkus, updateListingFieldsLive, fetchMyListingsForExport, fetchListingStatuses } from "@/lib/live-service";
+import { rehostListingImage, fetchMyListingSkus, updateListingFieldsLive, fetchMyListingsForExport, fetchListingStatuses } from "@/lib/live-service";
 import { isListingVideoUrl } from "@/lib/listing-video";
 import { useStore } from "@/lib/use-store";
 import { parseTrPrice, validateListing } from "@/lib/validation";
@@ -685,9 +685,9 @@ function BulkUploadInner() {
           // YENİ İLAN — SKU'yu externalId olarak yaz (sonraki yüklemede eşleşsin).
           const leaf = r.category!.node;
           const rootLabel = r.category!.path[0]?.label ?? leaf.label;
-          // ÇOKLU GÖRSEL: tüm URL'leri yükle (uzak URL'ler zaten geçer) → kapak + ek galeri (adAssets).
+          // ÇOKLU GÖRSEL: dış bağlantılar kendi depomuza kopyalanır (izin vermeyen tedarikçide bağlantı aynen kalır) → kapak + ek galeri (adAssets).
           const uploaded = r.images.length
-            ? (await Promise.all(r.images.map((u) => uploadListingImage(u, currentUser.id)))).filter(Boolean)
+            ? (await Promise.all(r.images.map((u) => rehostListingImage(u, currentUser.id)))).filter(Boolean)
             : [];
           const cover = uploaded[0] || (leaf.image || r.category!.path.find((p) => p.image)?.image || "");
           const extraAssets = uploaded.slice(1);

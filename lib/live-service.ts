@@ -839,6 +839,41 @@ export async function uploadListingImage(uri: string, userId: string) {
 }
 
 /**
+ * TOPLU İLAN / XML: tedarikçinin görsel bağlantısını KENDİ depomuza kopyalar (büyük pazar yerleri gibi).
+ * Neden: dış bağlantıda tedarikçi görseli silerse/taşırsa ilan görseli kırılır, kart küçüğü (-t.jpg) de
+ * olmadığı için her kart tam boy dış görseli indirir. Kopyalanan görsel normal yükleme hattından geçer
+ * (WebP, 1600 px, küçük sürüm). Tedarikçi sunucusu tarayıcıdan indirmeye izin vermezse (CORS), zaman
+ * aşımında ya da dosya görsel değilse ORİJİNAL bağlantı aynen döner → yükleme asla bu yüzden düşmez.
+ * Yalnız web: uygulamada uzak görseli yerel dosyaya indirmek ayrı izin/akış ister.
+ */
+export async function rehostListingImage(url: string, userId: string): Promise<string> {
+  const clean = String(url ?? "").trim();
+  if (!clean) return clean;
+  if (Platform.OS !== "web" || typeof document === "undefined" || !/^https:\/\//i.test(clean)) return uploadListingImage(clean, userId);
+  if (/\.supabase\.co\/storage\/v1\//i.test(clean)) return clean;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  let objectUrl: string | null = null;
+  try {
+    const res = await fetch(clean, { mode: "cors", signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!res.ok) return clean;
+    const declared = Number(res.headers.get("content-length") || 0);
+    if (declared > 25 * 1024 * 1024) return clean;
+    const blob = await res.blob();
+    if (!blob.size || blob.size > 25 * 1024 * 1024) return clean;
+    const head = await blob.slice(0, 12).arrayBuffer();
+    if (!looksLikeImage(head) && !(await isHeicBlob(blob))) return clean;
+    objectUrl = URL.createObjectURL(blob);
+    return await uploadListingImage(objectUrl, userId);
+  } catch {
+    return clean;
+  } finally {
+    clearTimeout(timer);
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
  * Profil kapağı: kırpma ekranından gelen 3:1 görseli yükler ve herkese açık adresini döner.
  * Görsel her zaman aynı oranda (1500×500) kaydedildiği için hiçbir ekranda düzeni bozmaz.
  */
