@@ -280,11 +280,9 @@ type AccountItem = { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: 
 // Hesap menüsü satırı. `Link asChild` + FONKSİYON biçimli `style` web'de bağlantı öğesine düşerken
 // stil kayboluyordu (bkz. PressLink): satır dolgusu sıfırlanıp simge kutuları sol kenara yapışıyor,
 // alt alta birleşip tek mavi şerit gibi görünüyordu. Durum burada tutulur, stil SABİT nesnedir.
-function AccountMenuRow({ href, onPress, children, tile }: { href: Href; onPress: () => void; children: ReactNode; tile?: boolean }) {
+function AccountMenuRow({ href, onPress, children }: { href: Href; onPress: () => void; children: ReactNode }) {
   const [active, setActive] = useState(false);
-  const style = tile
-    ? { alignItems: "center" as const, backgroundColor: active ? colors.primarySoft : colors.surfaceAlt, borderColor: active ? colors.primary : colors.line, borderRadius: 12, borderWidth: 1, flex: 1, gap: 5, minWidth: 0, paddingVertical: 10 }
-    : { backgroundColor: active ? colors.surfaceAlt : "transparent", borderRadius: 8, marginHorizontal: 6, paddingHorizontal: 8, paddingVertical: 7 };
+  const style = { backgroundColor: active ? colors.surfaceAlt : "transparent", borderRadius: 8, marginHorizontal: 6, paddingHorizontal: 8, paddingVertical: 7 };
   return (
     <Link href={href} asChild>
       <Pressable
@@ -301,10 +299,10 @@ function AccountMenuRow({ href, onPress, children, tile }: { href: Href; onPress
   );
 }
 
-function MenuBadge({ n, floating }: { n?: number; floating?: boolean }) {
+function MenuBadge({ n }: { n?: number }) {
   if (!n) return null;
   return (
-    <View style={[{ alignItems: "center", backgroundColor: colors.accent, borderRadius: 999, justifyContent: "center", minWidth: 18, paddingHorizontal: 5, paddingVertical: 1 }, floating ? { borderColor: "#FFFFFF", borderWidth: 1.5, position: "absolute", right: -8, top: -6 } : null]}>
+    <View style={{ alignItems: "center", backgroundColor: colors.accent, borderRadius: 999, justifyContent: "center", minWidth: 18, paddingHorizontal: 5, paddingVertical: 1 }}>
       <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "900" }}>{n > 9 ? "9+" : n}</Text>
     </View>
   );
@@ -329,16 +327,10 @@ function AccountMenu() {
     router.replace("/");
   }
 
-  // DÜZEN (2026-12-05): eski iki sütunlu, simge kutulu 30 satırlık menü ekrana sığmıyordu. Büyük pazar
-  // yerlerindeki gibi: en sık açılan 4 hedef üstte KISAYOL KUTUSU (rozetli), altında 3 sütun ince satır,
-  // yardım/yasal bağlantıları alt şeritte küçük metin. Hedefler aynı (uygulama yan menüsüyle eşit).
+  // DÜZEN (2026-12-05): eski iki sütunlu, simge kutulu menü ekrana sığmıyordu → kimlik satırı + 3 sütun ince
+  // satır + alt şeritte yardım bağlantıları. Üst çubukta ZATEN olan Favorilerim / Mesajlar / Bildirimler
+  // burada TEKRARLANMAZ (kullanıcı geri bildirimi: "üstte aynı altta aynı"); Tekliflerim çubukta yok → burada.
   const isStaff = currentUser.role === "admin" || currentUser.role === "moderator" || currentUser.role === "super_admin";
-  const quick: AccountItem[] = [
-    { icon: "message-text-outline", label: "Mesajlarım", href: "/messages", badge: unreadMessages },
-    { icon: "bell-outline", label: "Bildirimlerim", href: "/notifications-tab" as Href, badge: unreadNotifications },
-    { icon: "tag-outline", label: "Tekliflerim", href: "/offers" as Href, badge: pendingOffers },
-    { icon: "heart-outline", label: "Favori İlanlarım", href: "/favorites" }
-  ];
   const groups: { title: string; items: AccountItem[] }[] = [
     {
       title: "Satış & Kazanç",
@@ -351,8 +343,9 @@ function AccountMenu() {
       ]
     },
     {
-      title: "Favoriler & Takip",
+      title: "Alışveriş & Takip",
       items: [
+        { icon: "tag-outline", label: "Tekliflerim", href: "/offers" as Href, badge: pendingOffers },
         { icon: "bookmark-outline", label: "Favori Aramalarım", href: "/mobile-tools?mode=saved-searches" as Href },
         { icon: "storefront-check-outline", label: "Favori Satıcılarım", href: "/following" as Href },
         { icon: "clock-outline", label: "Son Gezdiğim İlanlar", href: "/mobile-tools?mode=recent" as Href },
@@ -396,8 +389,8 @@ function AccountMenu() {
           <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden onPress={() => setOpen(false)} style={{ bottom: -3000, left: -3000, position: "absolute", right: -3000, top: -3000, zIndex: 900 }} />
           <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, maxHeight: winHeight - 70, overflow: "hidden", position: "absolute", right: 0, shadowColor: "#101828", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.18, shadowRadius: 30, top: 50, width: menuWidth, zIndex: 1000 }}>
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {/* Başlık: kimlik + profil bağlantısı, altında kısayol kutuları */}
-              <View style={{ backgroundColor: colors.surfaceAlt, borderBottomColor: colors.line, borderBottomWidth: 1, gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+              {/* Başlık: kimlik + profil bağlantısı */}
+              <View style={{ backgroundColor: colors.surfaceAlt, borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 14 }}>
                 <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
                   <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 44, justifyContent: "center", overflow: "hidden", width: 44 }}>
                     <UserAvatar uri={currentUser.avatar} size={44} />
@@ -412,17 +405,6 @@ function AccountMenu() {
                       <MaterialCommunityIcons name="chevron-right" size={16} color={colors.primaryDark} />
                     </PressLink>
                   ) : null}
-                </View>
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {quick.map((item) => (
-                    <AccountMenuRow key={item.label} tile href={item.href} onPress={() => setOpen(false)}>
-                      <View>
-                        <MaterialCommunityIcons name={item.icon} size={22} color={colors.primaryDark} />
-                        <MenuBadge n={item.badge} floating />
-                      </View>
-                      <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}>{translateCopy(item.label, language)}</Text>
-                    </AccountMenuRow>
-                  ))}
                 </View>
               </View>
 

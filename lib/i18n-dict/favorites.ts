@@ -1,6 +1,7 @@
 // Favoriler merkezi (ilan/arama/satıcı sekmeleri), toplu seçim, koleksiyon düzenleme ve
 // genişletilmiş hesap menüleri. Diğer sözlüklerde aynı anahtar varsa onlar önceliklidir.
 export const favoritesDict: Record<string, string> = {
+  "Alışveriş & Takip": "Shopping & Following",
   "Favori İlanlar": "Saved listings",
   "Favori Aramalar": "Saved searches",
   "Favori Satıcılar": "Followed sellers",
