@@ -1,4 +1,5 @@
 import { recordHappyMoment } from "@/lib/review-prompt";
+import { adminSetUserRole, pinErrorText } from "@/lib/admin-pin";
 import { resetInboxPrefs } from "@/lib/inbox-prefs";
 import { BUSINESS_CONTRACT_VERSION } from "@/lib/business-account";
 import { storeAppleAuthorizationCode, storeAppleWebRefreshToken } from "@/lib/apple-token";
@@ -449,7 +450,8 @@ type AppStore = {
    *  true = kaldırıldı; hangisinin olduğu onOutcome ile bildirilir. false = yetki yok / yazım başarısız. */
   deleteListing: (listingId: string, onOutcome?: (outcome: "deleted" | "archived") => void) => Promise<boolean>;
   removeListing: (listingId: string) => Promise<boolean>;
-  setUserRole: (userId: string, role: UserRole) => Promise<boolean>;
+  /** Rol değişikliği yalnız sunucu işleviyle ve YÖNETİCİ KODUYLA (admin_set_user_role). */
+  setUserRole: (userId: string, role: UserRole, pin: string) => Promise<{ ok: boolean; message?: string }>;
   setUserStatus: (userId: string, status: NonNullable<User["status"]>) => Promise<boolean>;
   setUserVerification: (userId: string, field: "verifiedPhone" | "verifiedIdentity", value: boolean) => Promise<boolean>;
   adminNotifyUser: (userId: string, title: string, body: string) => Promise<boolean>;
@@ -3183,15 +3185,14 @@ export function StoreProvider({ children }: PropsWithChildren) {
           setAuthError(undefined); return true;
         } catch { setAuthError("Bağlantı kurulamadı. İlanın korunuyor."); return false; }
       },
-      async setUserRole(userId, role) {
+      async setUserRole(userId, role, pin) {
         const isAdmin = currentUser.role === "admin" || currentUser.role === "super_admin";
-        if (!isAdmin || userId === currentUser.id) return false; // kendi rolunu degistirme
-        const prev = users.find((item) => item.id === userId)?.role;
-        setUsers((items) => items.map((item) => (item.id === userId ? { ...item, role } : item)));
-        if (!liveUser) return true;
-        const ok = await settleWrite(updateUserRoleLive(userId, role));
-        if (!ok) setUsers((items) => items.map((item) => (item.id === userId ? { ...item, role: prev } : item)));
-        return ok;
+        if (!isAdmin || userId === currentUser.id) return { ok: false, message: "Kendi rolünü değiştiremezsin." };
+        if (!liveUser) { setUsers((items) => items.map((item) => (item.id === userId ? { ...item, role } : item))); return { ok: true }; }
+        // İyimser güncelleme YOK: kod sunucuda doğrulanmadan ekranda rol değişmiş görünmesin.
+        const r = await adminSetUserRole(userId, role, pin);
+        if (r.ok) { setUsers((items) => items.map((item) => (item.id === userId ? { ...item, role } : item))); return { ok: true }; }
+        return { ok: false, message: r.message && !/^[a-z_]+$/.test(r.message) ? r.message.replace(/^.*?ERROR:\s*/, "") : pinErrorText(r) };
       },
       async setUserStatus(userId, status) {
         const isAdmin = currentUser.role === "admin" || currentUser.role === "super_admin";

@@ -22,6 +22,8 @@ import { downloadCsv } from "@/lib/csv-export";
 import { getDistrict, getProvince } from "@/lib/locations";
 import { computeListingRisk } from "@/lib/risk";
 import { AdminAuditLogSection } from "@/components/admin-audit-log";
+import { AdminPinGate, PinInput, useAdminGate, usePinPrompt } from "@/components/admin-pin-gate";
+import { adminChangePin, lockClock, pinErrorText } from "@/lib/admin-pin";
 import { fetchAdminAudit, fetchAdminReportsPage, type AuditEntry, type DbBlogPost, type DbContentPage, type DbSeoSetting, type ExtraCategory } from "@/lib/supabase-data";
 import { purgeDeletedAccountFiles } from "@/lib/account-purge";
 import { adminBroadcastLive, adminResolveAccountDeletionLive, fetchAdminAccountDeletionsLive, type AdminAccountDeletion, adminClosePartnerRequest, adminDeleteQuestion, adminModerateReview, adminSetPartnershipStatus, fetchAdminMessageStats, fetchAdminMessages, fetchAdminOverview, fetchAdminPartnerships, fetchAdminSiteRecords, type AdminMessageRow, type AdminOverview, type AdminPartnershipRow, type AdminSiteRecords, adminSetListingLimit } from "@/lib/live-service";
@@ -239,6 +241,39 @@ function AdminScreenInner() {
   };
   // Doğrulama talebi: ÖNCE rozet yazılır; yazılamadıysa talep KAPATILMAZ (eskiden rozet sonucu
   // beklenmeden talep kapanıyordu → rozet yazılamasa da "doğrulandı" deniyordu).
+  // ROL DEĞİŞİKLİĞİ: onay → yönetici kodu (her seferinde) → sunucu işlevi. Kod yanlışsa rol değişmez.
+  const [pinEl, askPin] = usePinPrompt();
+  const gate = useAdminGate();
+  const changeRole = async (userId: string, name: string, role: UserRole, label: string) => {
+    const pin = await askPin(`${name}: rol "${label}" olsun`, `${role !== "user" ? "Bu rol yönetim paneline erişim verir. " : ""}Onaylamak için yönetici kodunu gir.`);
+    if (!pin) return;
+    const key = `role:${userId}`;
+    if (busyRef.current[key]) return;
+    busyRef.current[key] = true;
+    setBusy((b) => ({ ...b, [key]: true }));
+    try {
+      const r = await setUserRole(userId, role, pin);
+      if (r.ok) showToast("Rol güncellendi");
+      else Alert.alert("Rol değişmedi", r.message ?? "İşlem tamamlanamadı.");
+    } finally {
+      delete busyRef.current[key];
+      if (aliveRef.current) setBusy((b) => { const n = { ...b }; delete n[key]; return n; });
+    }
+  };
+  const [pinOld, setPinOld] = useState("");
+  const [pinNew, setPinNew] = useState("");
+  const [pinNew2, setPinNew2] = useState("");
+  const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const submitPinChange = async () => {
+    if (pinNew !== pinNew2) { setPinMsg({ ok: false, text: "Yeni kodlar aynı değil." }); return; }
+    setPinBusy(true);
+    const r = await adminChangePin(pinOld, pinNew);
+    setPinBusy(false);
+    setPinOld(""); setPinNew(""); setPinNew2("");
+    setPinMsg(r.ok ? { ok: true, text: "Yönetici kodu değişti. Diğer açık yönetici oturumları kilitlendi." } : { ok: false, text: pinErrorText(r) });
+  };
+
   const verifyAndResolve = async (userId: string, field: "verifiedPhone" | "verifiedIdentity", reportId: string) => {
     if (!(await setUserVerification(userId, field, true))) return false;
     return updateReportStatus(reportId, "resolved");
@@ -577,6 +612,7 @@ function AdminScreenInner() {
               </View>
             ))}
           </ScrollView>
+      {pinEl}
           <View style={{ borderTopColor: "rgba(255,255,255,0.12)", borderTopWidth: 1, gap: 4, paddingHorizontal: 12, paddingBottom: 14, paddingTop: 10 }}>
             <Pressable onPress={() => void doRefresh()} disabled={refreshing} style={{ alignItems: "center", borderRadius: 10, flexDirection: "row", gap: 11, opacity: refreshing ? 0.6 : 1, paddingHorizontal: 12, paddingVertical: 10 }}>
               <MaterialCommunityIcons name={refreshing ? "timer-sand" : "refresh"} size={18} color="rgba(255,255,255,0.72)" />
@@ -837,7 +873,7 @@ function AdminScreenInner() {
                         {roles.map((r) => {
                           const on = (u.role ?? "user") === r || (r === "user" && !["moderator", "admin", "super_admin"].includes(u.role ?? "user"));
                           return (
-                            <Pressable key={r} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={on || !!busy[`role:${u.id}`]} onPress={() => confirmAction(`${u.name} kullanıcısının rolü "${roleName(r)}" yapılsın mı?${r !== "user" ? " Bu rol yönetim paneline erişim verir." : ""}`, () => void run(`role:${u.id}`, () => setUserRole(u.id, r), "Rol güncellendi"), "Rolü değiştir")} style={{ alignItems: "center", backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 8, borderWidth: 1, justifyContent: "center", minHeight: isWideWeb ? 30 : 40, opacity: busy[`role:${u.id}`] ? 0.5 : 1, paddingHorizontal: 10 }}>
+                            <Pressable key={r} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={on || !!busy[`role:${u.id}`]} onPress={() => void changeRole(u.id, u.name, r, roleName(r))} style={{ alignItems: "center", backgroundColor: on ? colors.primary : colors.surfaceAlt, borderColor: on ? colors.primary : colors.line, borderRadius: 8, borderWidth: 1, justifyContent: "center", minHeight: isWideWeb ? 30 : 40, opacity: busy[`role:${u.id}`] ? 0.5 : 1, paddingHorizontal: 10 }}>
                               <Text style={{ color: on ? "#FFFFFF" : colors.muted, fontSize: 11.5, fontWeight: "800" }}>{r === "user" ? "Üye" : r === "moderator" ? "Mod" : "Admin"}</Text>
                             </Pressable>
                           );
@@ -1438,6 +1474,33 @@ function AdminScreenInner() {
         ) : null}
         {section === "adminlog" ? (
           <AdminAuditLogSection onOpenUser={(id) => { setUserFilter("all"); setUserQuery(""); setDetailUserId(id); selectSection("users"); }} />
+        ) : null}
+
+        {section === "settings" ? (
+          <Panel title="Panel Güvenliği" sub={gate.active ? `Yönetici kodu ile açıldı · ${lockClock(gate.expiresAt)} tarihine kadar açık` : "Yönetici kodu"}>
+            <View style={{ gap: 14 }}>
+              <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" }}>
+                <Text style={{ color: colors.muted, flexBasis: 260, flexGrow: 1, fontSize: 12.5, fontWeight: "600", lineHeight: 18 }}>Panele giriş ve her rol değişikliği yönetici kodu ister. Kod sunucuda şifreli saklanır; 5 hatalı denemede 15 dakika kilitlenir.</Text>
+                {gate.active ? <ActionButton tone="neutral" icon="lock-outline" label="Paneli şimdi kilitle" onPress={gate.lock} /> : null}
+              </View>
+              {currentUser.role === "super_admin" ? (
+                <View style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 12, paddingTop: 14 }}>
+                  <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>Yönetici kodunu değiştir</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
+                    <View style={{ gap: 6 }}><Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>MEVCUT KOD</Text><PinInput value={pinOld} onChange={setPinOld} autoFocus={false} /></View>
+                    <View style={{ gap: 6 }}><Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>YENİ KOD</Text><PinInput value={pinNew} onChange={setPinNew} autoFocus={false} /></View>
+                    <View style={{ gap: 6 }}><Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "800" }}>YENİ KOD (TEKRAR)</Text><PinInput value={pinNew2} onChange={setPinNew2} autoFocus={false} /></View>
+                  </View>
+                  <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                    <ActionButton tone="primary" icon="shield-key-outline" label="Kodu değiştir" busy={pinBusy} disabled={pinOld.length !== 6 || pinNew.length !== 6 || pinNew2.length !== 6} onPress={() => void submitPinChange()} />
+                    {pinMsg ? <Text style={{ color: pinMsg.ok ? SUCCESS_INK : colors.accent, flexShrink: 1, fontSize: 12.5, fontWeight: "700" }}>{pinMsg.text}</Text> : null}
+                  </View>
+                </View>
+              ) : (
+                <Text style={{ color: colors.subtle, fontSize: 12, fontWeight: "600" }}>Kodu yalnız süper yönetici değiştirebilir.</Text>
+              )}
+            </View>
+          </Panel>
         ) : null}
 
         {section === "settings" && canManageUsers ? (
@@ -2422,5 +2485,5 @@ export default function AdminScreen() {
       />
     );
   }
-  return <AdminScreenInner />;
+  return <AdminPinGate><AdminScreenInner /></AdminPinGate>;
 }

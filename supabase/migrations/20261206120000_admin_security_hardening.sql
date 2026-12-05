@@ -7,6 +7,9 @@
 --  M3  Yönetici işlemlerinin değiştirilemez kaydı yoktu; activity_logs istemciden sahte satırla doldurulabiliyordu.
 --  L1  admin_* işlevlerinde anon/public çalıştırma yetkisi açık kalmıştı (içeride yine reddediliyordu).
 --  L3  Rol/durum koruması yalnız UPDATE'teydi.
+--  PIN Yönetici kodu (kullanıcı isteği 2026-12-06): panele giriş ve her rol değişikliği 6 haneli kod ister.
+--      Kod yalnız sunucuda, bcrypt özeti olarak saklanır (bu dosyada/kodda YOK; ilk değer ayrıca yazılır).
+--      Kodu girilmemiş oturumda yönetici yetkisi YOKTUR: is_admin() kilit açılmadıkça false döner.
 -- Bu dosya geriye uyumludur: normal kullanıcı akışları (kayıt, profil düzenleme, hesap silme) değişmez.
 
 -- ---------------------------------------------------------------------------
@@ -279,8 +282,7 @@ CREATE OR REPLACE FUNCTION public.admin_live_analytics()
 AS $function$
 declare is_admin boolean; result json;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   select json_build_object(
     'total_users', (select count(*) from auth.users),
@@ -351,8 +353,7 @@ CREATE OR REPLACE FUNCTION public.admin_site_records()
 AS $function$
 declare is_admin boolean; result json;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   select json_build_object(
     'offers_count', (select count(*) from public.offers),
@@ -377,8 +378,7 @@ CREATE OR REPLACE FUNCTION public.admin_moderate_review(p_id uuid, p_deleted boo
 AS $function$
 declare is_admin boolean;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   update public.reviews
     set deleted_at = case when p_deleted then now() else null end,
@@ -394,8 +394,7 @@ CREATE OR REPLACE FUNCTION public.admin_delete_question(p_id uuid)
 AS $function$
 declare is_admin boolean;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   delete from public.listing_questions where id = p_id;
 end; $function$;
@@ -408,8 +407,7 @@ CREATE OR REPLACE FUNCTION public.admin_close_partner_request(p_id uuid)
 AS $function$
 declare is_admin boolean;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   update public.partner_requests set status = 'closed', updated_at = now() where id = p_id;
 end; $function$;
@@ -422,8 +420,7 @@ CREATE OR REPLACE FUNCTION public.admin_list_partnerships()
 AS $function$
 declare v_is_admin boolean; result json;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into v_is_admin from public.profiles where id = auth.uid();
+  v_is_admin := public.is_admin();
   if not coalesce(v_is_admin, false) then raise exception 'not authorized'; end if;
   select coalesce(json_agg(json_build_object(
     'id', pt.id,
@@ -456,8 +453,7 @@ CREATE OR REPLACE FUNCTION public.admin_set_partnership_status(p_id uuid, p_stat
 AS $function$
 declare v_is_admin boolean;
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into v_is_admin from public.profiles where id = auth.uid();
+  v_is_admin := public.is_admin();
   if not coalesce(v_is_admin, false) then raise exception 'not authorized'; end if;
   if p_status not in ('active','rejected','cancelled','blocked') then raise exception 'invalid status'; end if;
   perform set_config('app.trusted_join', '1', true);
@@ -477,8 +473,7 @@ CREATE OR REPLACE FUNCTION public.admin_timeseries(p_days integer DEFAULT 30)
 AS $function$
 declare is_admin boolean; result json; n integer := least(greatest(coalesce(p_days, 30), 7), 365);
 begin
-  select (role in ('admin','super_admin','moderator') and status = 'active')
-    into is_admin from public.profiles where id = auth.uid();
+  is_admin := public.is_admin();
   if not coalesce(is_admin, false) then raise exception 'not authorized'; end if;
   select json_build_object(
     'range', n,
@@ -547,6 +542,36 @@ begin
 end;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.admin_resolve_account_deletion(p_id uuid, p_action text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_req public.account_deletion_requests; v_role text;
+begin
+  if not public.is_full_admin() then raise exception 'not authorized' using errcode = '42501'; end if;
+  select role into v_role from public.profiles where id = auth.uid() and status = 'active';
+  if coalesce(v_role, '') not in ('admin', 'super_admin') then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+  select * into v_req from public.account_deletion_requests where id = p_id and status = 'open' for update;
+  if not found then return false; end if;
+  if v_req.user_id = auth.uid() then raise exception 'own request' using errcode = '42501'; end if;
+  if p_action = 'reject' then
+    update public.account_deletion_requests
+      set status = 'rejected', completed_at = now(), closed_note = 'admin_rejected' where id = p_id;
+    perform private.restore_after_deletion_cancel(v_req);
+    return true;
+  elsif p_action = 'delete_now' then
+    perform private.finalize_account_deletion(v_req.user_id);
+    update public.account_deletion_requests
+      set status = 'completed', completed_at = now(), closed_note = 'admin_immediate' where id = p_id;
+    return true;
+  end if;
+  return false;
+end $function$;
+
 -- ---------------------------------------------------------------------------
 -- 7) Çalıştırma yetkisi: tüm admin_* işlevleri yalnız oturum açmış kullanıcıya (içeride rol denetimi) (L1)
 -- ---------------------------------------------------------------------------
@@ -560,3 +585,205 @@ begin
     execute format('grant execute on function %s to authenticated', r.sig);
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- 8) YÖNETİCİ KODU (PIN) — oturum kilidi + rol değişikliğinde yeniden doğrulama
+-- ---------------------------------------------------------------------------
+create table if not exists private.admin_secret (
+  id integer primary key default 1 check (id = 1),
+  pin_hash text not null,
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+create table if not exists private.admin_unlocks (
+  user_id uuid not null,
+  session_id text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, session_id)
+);
+create table if not exists private.admin_pin_attempts (
+  user_id uuid primary key,
+  fails integer not null default 0,
+  locked_until timestamptz,
+  last_at timestamptz not null default now()
+);
+revoke all on private.admin_secret, private.admin_unlocks, private.admin_pin_attempts from public, anon, authenticated;
+
+-- Oturum kimliği: Supabase erişim belirtecindeki session_id (başka cihazdaki oturum kilidi miras almaz).
+create or replace function private.current_session_id()
+returns text language sql stable as $$ select coalesce(auth.jwt() ->> 'session_id', '') $$;
+
+create or replace function private.staff_unlocked()
+returns boolean language sql stable security definer set search_path = public, private as $$
+  select exists (select 1 from private.admin_unlocks u
+                 where u.user_id = auth.uid() and u.session_id = private.current_session_id() and u.expires_at > now());
+$$;
+
+-- Ham personel denetimi (kilitten bağımsız): yalnız kilit açma ekranı için.
+create or replace function private.is_staff_raw()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role in ('moderator','admin','super_admin') and status = 'active');
+$$;
+
+-- Kod doğrulama: 5 hatalı denemede 15 dk kilit. HATA FIRLATMAZ (sayaç geri alınmasın diye), sonuç döner.
+create or replace function private.verify_admin_pin(p_pin text)
+returns text language plpgsql security definer set search_path = public, private, extensions as $$
+declare v_uid uuid := auth.uid(); a private.admin_pin_attempts; v_hash text;
+begin
+  if v_uid is null then return 'auth'; end if;
+  select * into a from private.admin_pin_attempts where user_id = v_uid;
+  if a.locked_until is not null and a.locked_until > now() then return 'locked'; end if;
+  select pin_hash into v_hash from private.admin_secret where id = 1;
+  if v_hash is null then return 'unset'; end if;
+  if p_pin is not null and p_pin ~ '^\d{6}$' and extensions.crypt(p_pin, v_hash) = v_hash then
+    delete from private.admin_pin_attempts where user_id = v_uid;
+    return 'ok';
+  end if;
+  insert into private.admin_pin_attempts as t (user_id, fails, locked_until, last_at)
+  values (v_uid, 1, null, now())
+  on conflict (user_id) do update set
+    fails = case when t.locked_until is not null and t.locked_until <= now() then 1 else t.fails + 1 end,
+    locked_until = case when (case when t.locked_until is not null and t.locked_until <= now() then 1 else t.fails + 1 end) >= 5
+                        then now() + interval '15 minutes' else null end,
+    last_at = now();
+  perform private.admin_audit('pin.failed', 'admin_pin', v_uid::text, '{}'::jsonb);
+  return 'wrong';
+end; $$;
+revoke execute on function private.verify_admin_pin(text) from public, anon, authenticated;
+
+-- is_admin / is_full_admin / is_super_admin artık KİLİT AÇILMIŞ oturum ister.
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role in ('moderator','admin','super_admin') and status = 'active')
+     and private.staff_unlocked();
+$$;
+create or replace function public.is_full_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role in ('admin','super_admin') and status = 'active')
+     and private.staff_unlocked();
+$$;
+create or replace function public.is_super_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'super_admin' and status = 'active')
+     and private.staff_unlocked();
+$$;
+
+create or replace function public.admin_unlock(p_pin text)
+returns json language plpgsql security definer set search_path = public, private as $$
+declare v_res text; v_exp timestamptz := now() + interval '8 hours'; v_sid text := private.current_session_id();
+begin
+  if not private.is_staff_raw() then raise exception 'not authorized' using errcode = '42501'; end if;
+  if v_sid = '' then return json_build_object('ok', false, 'error', 'session'); end if;
+  v_res := private.verify_admin_pin(p_pin);
+  if v_res <> 'ok' then
+    return json_build_object('ok', false, 'error', v_res,
+      'locked_until', (select locked_until from private.admin_pin_attempts where user_id = auth.uid()),
+      'left', greatest(0, 5 - coalesce((select fails from private.admin_pin_attempts where user_id = auth.uid()), 0)));
+  end if;
+  delete from private.admin_unlocks where user_id = auth.uid() and (expires_at < now() or session_id = v_sid);
+  insert into private.admin_unlocks (user_id, session_id, expires_at) values (auth.uid(), v_sid, v_exp);
+  perform private.admin_audit('panel.unlock', 'admin_pin', auth.uid()::text, '{}'::jsonb);
+  return json_build_object('ok', true, 'expires_at', v_exp);
+end; $$;
+
+create or replace function public.admin_unlock_status()
+returns json language sql stable security definer set search_path = public, private as $$
+  select json_build_object(
+    'staff', private.is_staff_raw(),
+    'unlocked', private.staff_unlocked(),
+    'expires_at', (select max(expires_at) from private.admin_unlocks where user_id = auth.uid() and session_id = private.current_session_id()),
+    'locked_until', (select locked_until from private.admin_pin_attempts where user_id = auth.uid() and locked_until > now()));
+$$;
+
+create or replace function public.admin_lock()
+returns void language sql security definer set search_path = public, private as $$
+  delete from private.admin_unlocks where user_id = auth.uid() and session_id = private.current_session_id();
+$$;
+
+-- Rol değişikliği YALNIZ bu işlevle ve HER SEFERİNDE kodla.
+create or replace function public.admin_set_user_role(p_user uuid, p_role text, p_pin text)
+returns json language plpgsql security definer set search_path = public, private as $$
+declare v_res text;
+begin
+  if not public.is_full_admin() then raise exception 'not authorized' using errcode = '42501'; end if;
+  if p_role not in ('user','moderator','admin') then return json_build_object('ok', false, 'error', 'role'); end if;
+  v_res := private.verify_admin_pin(p_pin);
+  if v_res <> 'ok' then return json_build_object('ok', false, 'error', v_res); end if;
+  perform set_config('app.trusted_role_change', 'on', true);
+  update public.profiles set role = p_role where id = p_user;  -- kalan kurallar tetikleyicide (kendi rolü, yönetici rolleri)
+  perform set_config('app.trusted_role_change', 'off', true);
+  if not found then return json_build_object('ok', false, 'error', 'user'); end if;
+  return json_build_object('ok', true);
+end; $$;
+
+-- Kod değişikliği: yalnız süper yönetici, mevcut kodla.
+create or replace function public.admin_change_pin(p_old text, p_new text)
+returns json language plpgsql security definer set search_path = public, private, extensions as $$
+declare v_res text;
+begin
+  if not public.is_super_admin() then raise exception 'not authorized' using errcode = '42501'; end if;
+  if p_new is null or p_new !~ '^\d{6}$' then return json_build_object('ok', false, 'error', 'format'); end if;
+  if p_new ~ '^(\d)\1{5}$' or p_new in ('123456','654321','012345') then return json_build_object('ok', false, 'error', 'weak'); end if;
+  v_res := private.verify_admin_pin(p_old);
+  if v_res <> 'ok' then return json_build_object('ok', false, 'error', v_res); end if;
+  update private.admin_secret set pin_hash = extensions.crypt(p_new, extensions.gen_salt('bf', 10)), updated_at = now(), updated_by = auth.uid() where id = 1;
+  -- Kod değişince diğer bütün açık yönetici oturumları kapanır.
+  delete from private.admin_unlocks where not (user_id = auth.uid() and session_id = private.current_session_id());
+  perform private.admin_audit('pin.changed', 'admin_pin', auth.uid()::text, '{}'::jsonb);
+  return json_build_object('ok', true);
+end; $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['public.admin_unlock(text)','public.admin_unlock_status()','public.admin_lock()','public.admin_set_user_role(uuid,text,text)','public.admin_change_pin(text,text)'] loop
+    execute format('revoke execute on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- Rol tetikleyicisi: rol değişikliği yalnız admin_set_user_role içinden (kod doğrulanmış).
+create or replace function private.prevent_profile_role_escalation()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_role text; v_status text;
+begin
+  if coalesce(current_setting('app.trusted_status_update', true), '') = 'on'
+     and new.role is not distinct from old.role then
+    return new;
+  end if;
+  if new.role is not distinct from old.role and new.status is not distinct from old.status then
+    return new;
+  end if;
+  select role, status into v_role, v_status from public.profiles where id = v_uid;
+  if v_uid is null or v_status is distinct from 'active' or coalesce(v_role, '') not in ('moderator','admin','super_admin')
+     or not private.staff_unlocked() then
+    raise exception 'Only admins can update profile role or status' using errcode = '42501';
+  end if;
+  if new.role is distinct from old.role then
+    if coalesce(current_setting('app.trusted_role_change', true), '') <> 'on' then
+      raise exception 'Rol değişikliği yönetici kodu ister' using errcode = '42501';
+    end if;
+    if v_role not in ('admin','super_admin') then
+      raise exception 'Rol değiştirme yetkin yok' using errcode = '42501';
+    end if;
+    if new.id = v_uid then
+      raise exception 'Kendi rolünü değiştiremezsin' using errcode = '42501';
+    end if;
+    if (old.role in ('admin','super_admin') or new.role in ('admin','super_admin')) and v_role <> 'super_admin' then
+      raise exception 'Yönetici rollerini yalnız süper yönetici değiştirebilir' using errcode = '42501';
+    end if;
+    if new.role not in ('user','moderator','admin','super_admin') then
+      raise exception 'Geçersiz rol' using errcode = '22023';
+    end if;
+  end if;
+  if new.status is distinct from old.status then
+    if new.id = v_uid then
+      raise exception 'Kendi hesap durumunu buradan değiştiremezsin' using errcode = '42501';
+    end if;
+    if coalesce(old.role, 'user') <> 'user' and v_role <> 'super_admin' then
+      raise exception 'Yönetici hesaplarının durumunu yalnız süper yönetici değiştirebilir' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end; $$;
