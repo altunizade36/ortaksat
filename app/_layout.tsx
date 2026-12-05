@@ -24,6 +24,7 @@ import { MetaPixelRouter } from "@/components/meta-pixel-router";
 import { CookieConsent } from "@/components/cookie-consent";
 import { ErrorToast } from "@/components/error-toast";
 import { ToastHost } from "@/components/toast-host";
+import { WebMotion } from "@/components/web-motion";
 import { AlertHost } from "@/components/alert-host";
 import { AccountDeletionGate } from "@/components/account-deletion-notice";
 import { StatusBarScrim } from "@/components/status-bar-scrim";
@@ -165,6 +166,7 @@ function RootStack({ onShown }: { onShown?: () => void }) {
       <AccountDeletionGate />{/* kendi silme talebi beklerken tam ekran bildirim (toast/alert bunun ÜSTÜNDE kalır) */}
       <ErrorToast />
       <ToastHost />{/* hafif başarı/bilgi toast'ı (showToast) — bloklamayan geri bildirim */}
+      <WebMotion />{/* web: kaydırınca beliren kartlar (yalnız ekran dışındakiler) */}
       <AlertHost />
     </View>
   );

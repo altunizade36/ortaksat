@@ -1,9 +1,9 @@
 import { MaterialCommunityIcons } from "@/components/icons";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 
 import { colors } from "@/components/colors";
-import { Sparkline, useGrow } from "@/components/charts";
+import { Sparkline } from "@/components/charts";
 
 /**
  * Admin paneli ortak UI kiti — tek kart/kutu/tablo dili (mobil-öncelikli).
@@ -110,32 +110,40 @@ export function Pager({ page, pages, total, from, to, setPage }: { page: number;
 
 /** Nabız atan canlı göstergesi. tone: ok=yeşil (canlı), stale=altın (son yenileme başarısız), off=gri (duraklatıldı). */
 export function LiveDot({ tone = "ok", size = 9 }: { tone?: "ok" | "stale" | "off"; size?: number }) {
-  const pulse = useRef(new Animated.Value(1)).current;
+  // Canlıyken dışa yayılan halka (radar) + sabit çekirdek; değilken düz nokta.
+  const ring = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (tone !== "ok") { pulse.setValue(1); return; }
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 0.3, duration: 900, useNativeDriver: Platform.OS !== "web" }),
-      Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: Platform.OS !== "web" })
-    ]));
+    if (tone !== "ok" || reduceFlag) { ring.setValue(0); return; }
+    const loop = Animated.loop(Animated.timing(ring, { toValue: 1, duration: 1600, useNativeDriver: Platform.OS !== "web" }));
     loop.start();
     return () => loop.stop();
-  }, [tone, pulse]);
+  }, [tone, ring]);
   const bg = tone === "ok" ? colors.success : tone === "stale" ? colors.gold : colors.subtle;
-  return <Animated.View style={{ backgroundColor: bg, borderRadius: 999, height: size, opacity: pulse, width: size }} />;
+  return (
+    <View style={{ alignItems: "center", height: size, justifyContent: "center", width: size }}>
+      {tone === "ok" ? (
+        <Animated.View pointerEvents="none" style={{ backgroundColor: bg, borderRadius: 999, height: size, opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }), position: "absolute", transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }], width: size }} />
+      ) : null}
+      <View style={{ backgroundColor: bg, borderRadius: 999, height: size, width: size }} />
+    </View>
+  );
 }
 
 /** Yükleme iskeleti bloğu (nabız). Sayı uydurmaz — yalnız yer tutar. */
 export function SkeletonBlock({ height, width, radius = 12, grow }: { height: number; width?: number | `${number}%`; radius?: number; grow?: boolean }) {
   const pulse = useRef(new Animated.Value(0.55)).current;
   useEffect(() => {
+    if (Platform.OS === "web") return; // web: CSS ışıltısı
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== "web" }),
-      Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: Platform.OS !== "web" })
+      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: true })
     ]));
     loop.start();
     return () => loop.stop();
   }, [pulse]);
-  return <Animated.View style={{ backgroundColor: colors.line, borderRadius: radius, flexBasis: grow ? 140 : undefined, flexGrow: grow ? 1 : undefined, height, minWidth: grow ? 132 : undefined, opacity: pulse, width }} />;
+  const box = { backgroundColor: Platform.OS === "web" ? "#E9EEF5" : colors.line, borderRadius: radius, flexBasis: grow ? 140 : undefined, flexGrow: grow ? 1 : undefined, height, minWidth: grow ? 132 : undefined, width } as const;
+  if (Platform.OS === "web") return <View dataSet={{ shimmer: "1" }} style={box} />;
+  return <Animated.View style={{ ...box, opacity: pulse }} />;
 }
 
 export function RangeSwitch<T extends string | number>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: Array<{ key: T; label: string }> }) {
@@ -171,13 +179,49 @@ export function deltaOf(current: number, previous: number): Delta {
  * Ondalık/kısaltmalı ("₺1,2M") ya da sayı olmayan değerler olduğu gibi yazılır (yanlış ara değer gösterilmez).
  */
 export function CountUp({ value, style }: { value: string; style?: object }) {
-  const g = useGrow(900);
+  // İlk çizimde 0'dan, sonraki güncellemelerde (30 sn'lik canlı yenileme) ESKİ değerden yeniye akar.
   const m = /^([^\d]*)(\d{1,3}(?:\.\d{3})*|\d+)([^\d,]*)$/.exec(value);
-  if (!m) return <Text numberOfLines={1} style={style}>{value}</Text>;
-  const target = Number(m[2].replace(/\./g, ""));
-  const cur = Math.round(target * g);
-  const grouped = String(cur).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const target = m ? Number(m[2].replace(/\./g, "")) : null;
+  const [shown, setShown] = useState<number | null>(target == null ? null : reduceMotionNow() ? target : 0);
+  const from = useRef<number>(0);
+  useEffect(() => {
+    if (target == null) return;
+    if (reduceMotionNow()) { setShown(target); return; }
+    const start = from.current;
+    if (start === target) { setShown(target); return; }
+    let raf = 0; let t0 = 0;
+    const dur = start === 0 ? 900 : 650;
+    const tick = (now: number) => {
+      if (!t0) t0 = now;
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      setShown(Math.round(start + (target - start) * e));
+      if (k < 1) raf = requestAnimationFrame(tick); else from.current = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); from.current = target; };
+  }, [target]);
+  if (!m || shown == null) return <Text numberOfLines={1} style={style}>{value}</Text>;
+  const grouped = String(shown).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return <Text numberOfLines={1} style={style}>{`${m[1]}${grouped}${m[3]}`}</Text>;
+}
+
+let reduceFlag = false;
+AccessibilityInfo.isReduceMotionEnabled?.().then((v) => { reduceFlag = v; }).catch(() => {});
+function reduceMotionNow() { return reduceFlag; }
+
+/** Değer değişince (ilk çizim hariç) kartı kısa süre vurgular: canlı yenilemede neyin değiştiği görünür. */
+function useChangeFlash(value: string | null) {
+  const flash = useRef(new Animated.Value(0)).current;
+  const prev = useRef(value);
+  useEffect(() => {
+    if (prev.current !== null && value !== null && prev.current !== value && !reduceFlag) {
+      flash.setValue(1);
+      Animated.timing(flash, { toValue: 0, duration: 1400, useNativeDriver: false }).start();
+    }
+    prev.current = value;
+  }, [value, flash]);
+  return flash;
 }
 
 /**
@@ -188,6 +232,7 @@ export function CountUp({ value, style }: { value: string; style?: object }) {
 export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "brand", onPress, live, goodWhenDown, spark }: { label: string; value: string | null; sub?: string; icon: IconName; delta?: Delta; deltaLabel?: string; tone?: "brand" | "danger" | "warning" | "success"; onPress?: () => void; live?: boolean; goodWhenDown?: boolean; spark?: number[] }) {
   const chip = tone === "danger" ? { bg: colors.accentSoft, fg: colors.accent } : tone === "warning" ? { bg: colors.goldSoft, fg: colors.goldInk } : tone === "success" ? { bg: colors.successSoft, fg: "#15803D" } : { bg: colors.primarySoft, fg: colors.primary };
   const good = delta ? (delta.dir === "flat" ? null : (delta.dir === "up") !== !!goodWhenDown) : null;
+  const flash = useChangeFlash(value);
   const dFg = good == null ? colors.muted : good ? "#15803D" : colors.accent;
   const dBg = good == null ? colors.surfaceAlt : good ? colors.successSoft : colors.accentSoft;
   return (
@@ -214,6 +259,7 @@ export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "br
           </View>
         ) : null}
       </View>
+      <Animated.View pointerEvents="none" style={{ backgroundColor: chip.fg, borderRadius: 16, bottom: 0, left: 0, opacity: flash.interpolate({ inputRange: [0, 1], outputRange: [0, 0.09] }), position: "absolute", right: 0, top: 0 }} />
       <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: "space-between" }}>
         {value == null ? <Text style={{ color: colors.subtle, fontSize: 24, fontWeight: "900" }}>—</Text> : <CountUp value={value} style={{ color: colors.ink, flexShrink: 1, fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.5 }} />}
         {spark && spark.length > 1 && spark.some((v) => v > 0) ? <Sparkline values={spark} color={chip.fg} width={78} height={28} /> : null}

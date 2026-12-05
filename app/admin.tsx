@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from "@/components/icons";
 import { ListingFunnelPanel } from "@/components/listing-funnel-panel";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
-import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -22,6 +22,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { getDistrict, getProvince } from "@/lib/locations";
 import { computeListingRisk } from "@/lib/risk";
 import { AdminAuditLogSection } from "@/components/admin-audit-log";
+import { CommandPalette, useCommandShortcut, type CommandItem } from "@/components/admin-command";
 import { AdminPinGate, PinInput, useAdminGate, usePinPrompt } from "@/components/admin-pin-gate";
 import { adminChangePin, lockClock, pinErrorText } from "@/lib/admin-pin";
 import { fetchAdminAudit, fetchAdminReportsPage, type AuditEntry, type DbBlogPost, type DbContentPage, type DbSeoSetting, type ExtraCategory } from "@/lib/supabase-data";
@@ -340,6 +341,12 @@ function AdminScreenInner() {
   // Bildirimden derin bağlantı (?section=complaints / support): ilgili bölüm doğrudan açılır.
   const sectionParam = useLocalSearchParams<{ section?: string }>().section;
   const [section, setSection] = useState<Section>(() => (typeof sectionParam === "string" && sectionParam in SECTION_META ? (sectionParam as Section) : "dashboard"));
+  // Bölüm geçişi: içerik yumuşakça (opaklık + 10 px yükselme) gelir; yeniden kurulum yok.
+  const sectionAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    sectionAnim.setValue(0);
+    Animated.timing(sectionAnim, { toValue: 1, duration: 260, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [section, sectionAnim]);
   const loadReportPage = async (offset: number) => {
     setReportServer((st) => ({ ...st, loading: true, failed: false }));
     const res = await fetchAdminReportsPage(reportFilter, offset);
@@ -360,6 +367,28 @@ function AdminScreenInner() {
   const memberNow = members.data ? Date.parse(members.data.now) : Date.now();
   const joinedAt = (u: { id: string; createdAt?: string }) => members.byId.get(u.id)?.created_at ?? u.createdAt ?? null;
   const liveUsers = users.filter((u) => u.status !== "deleted");
+  // HIZLI GEÇİŞ (Ctrl/⌘+K): bölüm + üye + ilan. Türkçe küçük harf elle (Hermes'te toLocale* yavaş).
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  useCommandShortcut(openPalette);
+  const paletteSearch = useCallback((raw: string): CommandItem[] => {
+    const low = (t: string) => t.replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase();
+    const q = low(raw);
+    const out: CommandItem[] = NAV.filter((n) => !q || low(n.label).includes(q) || low(SECTION_META[n.key].title).includes(q)).slice(0, q ? 6 : 20)
+      .map((n) => ({ key: `s:${n.key}`, group: "Bölümler", label: n.label, sub: SECTION_META[n.key].description, icon: n.icon, onSelect: () => selectSection(n.key) }));
+    if (q.length >= 2) {
+      liveUsers.filter((u) => low(u.name).includes(q) || (members.byId.get(u.id)?.email ?? "").toLowerCase().includes(q)).slice(0, 6).forEach((u) => out.push({
+        key: `u:${u.id}`, group: "Üyeler", label: u.name, sub: [members.byId.get(u.id)?.email, userRoleLabel(u.role), u.status === "suspended" ? "Askıda" : ""].filter(Boolean).join(" · "), icon: "account-outline",
+        onSelect: () => { setUserFilter("all"); setUserQuery(""); setDetailUserId(u.id); selectSection("users"); }
+      }));
+      listings.filter((l) => low(l.title).includes(q)).slice(0, 6).forEach((l) => out.push({
+        key: `l:${l.id}`, group: "İlanlar", label: l.title, sub: `${listingStatusLabel(l.status)} · ${l.category}`, icon: "file-document-outline",
+        onSelect: () => { setListingQuery(l.title); selectSection("listings"); }
+      }));
+    }
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveUsers, listings, members.byId]);
   const deletedUserCount = users.length - liveUsers.length;
   const sinceMs = (iso: string | null | undefined) => { const v = iso ? Date.parse(iso) : NaN; return Number.isFinite(v) ? memberNow - v : Infinity; };
   const userFiltered = liveUsers.filter((u) => {
@@ -612,7 +641,6 @@ function AdminScreenInner() {
               </View>
             ))}
           </ScrollView>
-      {pinEl}
           <View style={{ borderTopColor: "rgba(255,255,255,0.12)", borderTopWidth: 1, gap: 4, paddingHorizontal: 12, paddingBottom: 14, paddingTop: 10 }}>
             <Pressable onPress={() => void doRefresh()} disabled={refreshing} style={{ alignItems: "center", borderRadius: 10, flexDirection: "row", gap: 11, opacity: refreshing ? 0.6 : 1, paddingHorizontal: 12, paddingVertical: 10 }}>
               <MaterialCommunityIcons name={refreshing ? "timer-sand" : "refresh"} size={18} color="rgba(255,255,255,0.72)" />
@@ -672,6 +700,7 @@ function AdminScreenInner() {
       )}
 
       {/* Content */}
+      <Animated.View style={{ flex: 1, opacity: sectionAnim, transform: [{ translateY: sectionAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
       <ScrollView ref={contentRef} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignSelf: "center", gap: isWideWeb ? 16 : 12, maxWidth: 1280, padding: isWideWeb ? 24 : 12, paddingBottom: isWideWeb ? 72 : 28, width: "100%" }}>
         {section !== "dashboard" ? (
           <View style={{ alignItems: isWideWeb ? "center" : "stretch", flexDirection: isWideWeb ? "row" : "column", gap: 10, justifyContent: "space-between" }}>
@@ -684,17 +713,16 @@ function AdminScreenInner() {
               </View>
               <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "600", lineHeight: 18, marginLeft: 42 }}>{activeMeta.description}</Text>
             </View>
-            {isWideWeb ? (
-              <View style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 6, paddingHorizontal: 10, paddingVertical: 7 }}>
-                <View style={{ backgroundColor: colors.success, borderRadius: 999, height: 7, width: 7 }} />
-                <Text style={{ color: colors.muted, fontSize: 10.5, fontWeight: "800" }}>Yetkili oturum</Text>
-              </View>
-            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Hızlı geçiş: bölüm, üye ya da ilan ara" onPress={openPalette} style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ alignItems: "center", alignSelf: isWideWeb ? "center" : "stretch", backgroundColor: colors.surface, borderColor: pressed || hovered ? colors.primary : colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 8, minHeight: 38, paddingHorizontal: 14 })}>
+              <MaterialCommunityIcons name="magnify" size={17} color={colors.muted} />
+              <Text style={{ color: colors.muted, flex: isWideWeb ? undefined : 1, fontSize: 12.5, fontWeight: "700" }}>Hızlı geçiş</Text>
+              {isWideWeb ? <Text style={{ backgroundColor: colors.surfaceAlt, borderRadius: 6, color: colors.subtle, fontSize: 10.5, fontWeight: "800", overflow: "hidden", paddingHorizontal: 6, paddingVertical: 2 }}>Ctrl K</Text> : null}
+            </Pressable>
           </View>
         ) : null}
         {section === "dashboard" ? (
           <View style={{ gap: 18 }}>
-            <DashHero analytics={analytics} disputedN={disputedSalesN} name={currentUser.name} onGo={selectSection} />
+            <DashHero analytics={analytics} disputedN={disputedSalesN} name={currentUser.name} onGo={selectSection} onSearch={openPalette} />
             <AdminActivity onData={setAnalytics} onOverview={setOverview} onMsgStats={setMsgStats} onNavigate={setSection} ts={ts} />
             <Dashboard
               listings={listings} users={users} notifications={notifications}
@@ -1607,6 +1635,9 @@ function AdminScreenInner() {
           </View>
         ) : null}
       </ScrollView>
+      </Animated.View>
+      {pinEl}
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} search={paletteSearch} />
 
       {/* TELEFON ALT ÇUBUĞU (2026-11-15): başparmakla erişilen dört ana bölüm + menü; bekleyen işler rozetle görünür.
           İçeriğin kardeşi olarak durur (üstüne binmez), uygulamada ana ekran çizgisi için alt boşluk bırakır. */}
@@ -1800,7 +1831,7 @@ function confirmAction(message: string, onYes: () => void, yesLabel = "Evet") {
 type StoreT = ReturnType<typeof useStore>;
 
 // Üst başlık: bölüm adı + açık iş sayısı. Sayı yalnız SUNUCU analitiğinden; yoksa "—".
-function DashHero({ analytics, disputedN, name, onGo }: { analytics: AdminAnalytics | null; disputedN: number; name?: string; onGo: (s: Section) => void }) {
+function DashHero({ analytics, disputedN, name, onGo, onSearch }: { analytics: AdminAnalytics | null; disputedN: number; name?: string; onGo: (s: Section) => void; onSearch: () => void }) {
   const wide = useContext(AdminWideCtx);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
@@ -1841,6 +1872,11 @@ function DashHero({ analytics, disputedN, name, onGo }: { analytics: AdminAnalyt
           </View>
         </View>
       </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Hızlı geçiş: bölüm, üye ya da ilan ara" onPress={onSearch} style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ alignItems: "center", backgroundColor: pressed || hovered ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.22)", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 10, maxWidth: 520, minHeight: 42, paddingHorizontal: 14 })}>
+        <MaterialCommunityIcons name="magnify" size={18} color="rgba(255,255,255,0.85)" />
+        <Text style={{ color: "rgba(255,255,255,0.8)", flex: 1, fontSize: 13, fontWeight: "600" }}>Bölüm, üye ya da ilan ara…</Text>
+        {wide ? <Text style={{ backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 6, color: "#FFFFFF", fontSize: 10.5, fontWeight: "800", overflow: "hidden", paddingHorizontal: 6, paddingVertical: 2 }}>Ctrl K</Text> : null}
+      </Pressable>
       {pending.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {pending.map((w) => (

@@ -491,8 +491,22 @@ input:focus-visible, textarea:focus-visible { outline: none !important; box-shad
 }
 [data-pulse] { animation: os-pulse 1.8s ease-in-out infinite; }
 
+/* Kaydırınca beliren kartlar (components/web-motion.tsx): yalnız ekran dışında keşfedilen kartlar. */
+[data-card].os-pre { opacity: 0; transform: translateY(16px) scale(.985); }
+[data-card].os-in { opacity: 1; transform: none; transition: opacity .5s cubic-bezier(.2,.7,.3,1), transform .55s cubic-bezier(.2,.7,.3,1), box-shadow .2s ease, border-color .18s ease; }
+
+/* İskelet ışıltısı (components/skeleton.tsx, admin SkeletonBlock): nabız yerine soldan sağa kayan ışık. */
+@keyframes os-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+[data-shimmer] {
+  background-image: linear-gradient(90deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.75) 50%, rgba(255,255,255,0) 70%) !important;
+  background-size: 300% 100% !important;
+  background-repeat: no-repeat !important;
+  animation: os-shimmer 1.35s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  [data-reveal], [data-pulse], [data-card] { animation: none !important; transition: none !important; }
+  [data-reveal], [data-pulse], [data-card], [data-shimmer] { animation: none !important; transition: none !important; }
+  [data-card].os-pre { opacity: 1 !important; transform: none !important; }
 }
 
 /* Desktop landing hero background */

@@ -8,18 +8,21 @@ export function Skeleton({ style }: { style?: ViewStyle }) {
   const pulse = useRef(new Animated.Value(0.5)).current;
 
   useEffect(() => {
+    if (Platform.OS === "web") return; // web: CSS ışıltısı
     const loop = Animated.loop(
       Animated.sequence([
         // Web'de native animasyon modülü yok → useNativeDriver:true her yüklemede konsola
         // "useNativeDriver is not supported" uyarısı basıyordu. Opacity JS-driver'da da akıcı.
-        Animated.timing(pulse, { toValue: 1, duration: 720, useNativeDriver: Platform.OS !== "web" }),
-        Animated.timing(pulse, { toValue: 0.5, duration: 720, useNativeDriver: Platform.OS !== "web" })
+        Animated.timing(pulse, { toValue: 1, duration: 720, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.5, duration: 720, useNativeDriver: true })
       ])
     );
     loop.start();
     return () => loop.stop();
   }, [pulse]);
 
+  // Web: CSS ışıltısı (data-shimmer, +html) — opaklık nabzı yerine kayan ışık; uygulamada nabız kalır.
+  if (Platform.OS === "web") return <View dataSet={{ shimmer: "1" }} style={[{ backgroundColor: "#E9EEF5", borderRadius: 8, overflow: "hidden" }, style]} />;
   return <Animated.View style={[{ backgroundColor: colors.surfaceAlt, borderRadius: 8 }, style, { opacity: pulse }]} />;
 }
 
