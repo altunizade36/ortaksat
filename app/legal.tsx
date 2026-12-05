@@ -12,13 +12,22 @@ import { colors } from "@/components/colors";
 import { Seo } from "@/components/seo";
 import { LegalDisclaimer } from "@/components/legal-disclaimer";
 import { LegalLibrary } from "@/components/legal-library";
-import { Card, PressLink, PrimaryButton, SectionTitle, StatusPill } from "@/components/ui";
+import { PressLink, SectionTitle } from "@/components/ui";
 import { makeUuid } from "@/lib/live-service";
 import { WebFooter } from "@/components/web-landing";
 import { translateCopy, useLanguage } from "@/lib/i18n";
+import { SetBlock, SetButton, SetRow, SetSection } from "@/components/settings-kit";
 import { useIsWideWeb } from "@/lib/layout";
 import { useStore } from "@/lib/use-store";
 
+
+/** Telefon görünümündeki kısa özet (başlık, açıklama). Tam metinler aşağıdaki kütüphanede. */
+const LEGAL_SUMMARY: Array<[string, string]> = [
+  ["Aracı platform", "OrtakSat ilan ve iletişim altyapısı sağlar; ödeme almaz, para tutmaz, kargo yapmaz. Ürün, fiyat, teslimat ve iade ilgili kullanıcıların sorumluluğundadır."],
+  ["Komisyon", "İsteğe bağlıdır ve satıcı ile ortak arasındaki anlaşmaya dayanır; ödeme uygulama dışında yapılır, uygulama yalnız kaydı tutar."],
+  ["Kişisel veriler (KVKK)", "Hesap, ilan, mesaj ve komisyon kayıtları hizmeti çalıştırmak, güvenliği sağlamak ve destek vermek için işlenir."],
+  ["İlan kuralları", "Yanıltıcı fiyat, sahte ürün, spam ve yasaklı ürün incelemeye alınır; hesap ve ilan kısıtlanabilir."]
+];
 
 export default function LegalScreen() {
   const { language } = useLanguage();
@@ -233,53 +242,35 @@ export default function LegalScreen() {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ gap: 14, maxWidth: 860, marginHorizontal: "auto", padding: 16, paddingBottom: 90, width: "100%" }}>
         <Seo title="Yasal & Destek — Sözleşmeler, KVKK, gizlilik | OrtakSat" description="OrtakSat yasal belgeleri: kullanım şartları, aracılık sözleşmesi, KVKK aydınlatma, gizlilik ve çerez politikası, yasaklı ürünler. Tümü tek sayfada." path="/legal" />
-        <Card>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            <StatusPill label="KVKK / Gizlilik" tone="info" />
-          </View>
-          <Text selectable style={{ color: colors.ink, fontSize: 24, fontWeight: "900", lineHeight: 30 }}>
-            {translateCopy("Yasal ve destek merkezi", language)}
+        {/* Telefon (uygulama + dar web): düz giriş + tek kutuda özet; destek formu /support'ta (burada tekrar yok). */}
+        <View style={{ gap: 6 }}>
+          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: "900" }}>{translateCopy("Yasal ve destek merkezi", language)}</Text>
+          <Text selectable style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>
+            {language === "en" ? "OrtakSat does not take payments and is not the seller of products. Commission is optional and rests on the agreement between the seller and the partner." : "OrtakSat ödeme almaz ve ürünlerin satıcısı değildir. Komisyon isteğe bağlıdır; satıcı ile ortak arasındaki anlaşmaya dayanır."}
           </Text>
-          <Text selectable style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
-            {language === "en" ? "OrtakSat does not take payments and is not the seller of products. The app provides intermediary technology infrastructure for listings, partnership applications, messages, leads, and commission records. There is no mandatory referral link, referral code, or tracking system; commission is optional and rests on the mutual agreement between the seller and the partner." : "OrtakSat ödeme almaz ve ürünlerin satıcısı değildir. Uygulama; ilan, ortaklık başvurusu, mesaj, talep ve komisyon kayıtları için aracı teknoloji altyapısı sağlar. Zorunlu bir referans bağlantısı, referans kodu veya takip sistemi yoktur; komisyon isteğe bağlıdır ve satıcı ile ortak arasındaki karşılıklı anlaşmaya dayanır."}
-          </Text>
-          {authError ? (
-            <Text selectable style={{ color: colors.accent, fontSize: 13, lineHeight: 19 }}>
-              {authError}
-            </Text>
-          ) : null}
-        </Card>
+          {authError ? <Text selectable style={{ color: colors.accent, fontSize: 13, lineHeight: 19 }}>{authError}</Text> : null}
+        </View>
 
-        <Card>
-          <SectionTitle title="Yasal metin özeti" />
-          <LegalRow icon="shield-account" title="KVKK aydınlatma" body="E-posta, profil, ilan, ortaklık, talep, mesaj, bildirim, yorum ve komisyon kayıtları hizmeti çalıştırmak, güvenliği sağlamak ve destek vermek için işlenir." />
-          <LegalRow icon="file-document-check" title="Aracı platform şartı" body="OrtakSat aracı bir ilan/iletişim platformudur; ürün sahibi, satıcısı, ödeme kuruluşu veya teslimat tarafı değildir. Ödeme almaz, para tutmaz, komisyon kesmez, kargo/teslimat yapmaz; cüzdan, bakiye veya emanet (güvenli ödeme) sistemi yoktur. Ürün doğruluğu, fiyat, stok, teslimat, iade ve komisyon ödemesi tamamen ilgili kullanıcıların sorumluluğundadır." />
-          <LegalRow icon="account-cash" title="Komisyon anlaşma modeli" body="Uygulama para tutmaz ve dağıtmaz; satıştan kesinti yapmaz. Komisyon isteğe bağlıdır; satıcı komisyonsuz normal ilan da verebilir. Platformda zorunlu referans bağlantısı/kodu veya takip sistemi yoktur; komisyon satıcı ile ortak arasındaki karşılıklı anlaşmaya dayanır. Ödeme satıcı ile ortak arasında, uygulama dışında yapılır; uygulama yalnızca tarafların oluşturduğu kaydı tutar." />
-          <LegalRow icon="lock-check" title="Gizlilik ve güvenlik" body="Gizli sunucu anahtarları mobil uygulamada tutulmaz. Kullanıcı verileri oturum, yetki ve dosya erişim kurallarıyla korunur." />
-          <LegalRow icon="store-check" title="İlan ve paylaşım kuralları" body="Yanıltıcı fiyat, sahte stok, sahte ürün, spam paylaşım, marka ihlali, yasaklı ürün ve dolandırıcılık şüphesi moderasyona taşınır; hesap ve ilan kısıtlanabilir." />
-          <PrimaryButton onPress={() => void acceptAll()}>Metinleri Okudum ve Kabul Ediyorum</PrimaryButton>
-        </Card>
+        <SetSection title={translateCopy("Kısaca", language)} style={{ marginTop: 4 }}>
+          {LEGAL_SUMMARY.map(([title, body], i) => (
+            <SetBlock key={title} first={!i} style={{ gap: 3 }}>
+              <Text style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800" }}>{translateCopy(title, language)}</Text>
+              <Text selectable style={{ color: colors.muted, fontSize: 12.5, lineHeight: 18 }}>{translateCopy(body, language)}</Text>
+            </SetBlock>
+          ))}
+          <SetBlock><SetButton icon="check" label={translateCopy("Metinleri okudum, onaylıyorum", language)} onPress={() => void acceptAll()} /></SetBlock>
+        </SetSection>
 
         <View style={{ gap: 10 }}>
           <SectionTitle title="Sözleşmeler ve Politikalar" />
           <LegalLibrary initialKey={initialDoc} />
         </View>
 
-        <Card>
-          <SectionTitle title="Destek talebi" />
-          <Field label="Konu" value={subject} onChangeText={setSubject} placeholder="Talebini kısa bir özetle" />
-          <Field label="Mesaj" value={message} onChangeText={setMessage} multiline placeholder="Sorunu ayrıntılı anlat (en az 20 karakter)" />
-          <PrimaryButton disabled={sending} onPress={() => void sendSupport()}>{sending ? "Gönderiliyor…" : "Destek Talebi Gönder"}</PrimaryButton>
-          <PrimaryButton tone="secondary" href="/support">{sentOnce ? "Talebini takip et" : "Taleplerimi gör"}</PrimaryButton>
-        </Card>
-
-        <Card>
-          <SectionTitle title="Hesap silme talebi" />
-          <Text selectable style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
-            {translateCopy("Hesabını silme talebi oluşturursan hesabın hemen askıya alınır ve 30 gün sonra kalıcı olarak silinir. Bu süre içinde giriş yapıp talebi iptal edebilirsin.", language)}
-          </Text>
-          <PrimaryButton tone="danger" icon="trash-can-outline" onPress={requestDeletion}>Hesap silme ekranına git</PrimaryButton>
-        </Card>
+        <SetSection title={translateCopy("Destek ve hesap", language)} style={{ marginTop: 0 }}>
+          <SetRow first icon="headset" label={translateCopy("Destek talebi oluştur", language)} detail={translateCopy("Sorununu yaz, yanıtı bildirim olarak al", language)} onPress={() => router.push("/support" as never)} />
+          <SetRow icon="help-circle-outline" label={translateCopy("Sık sorulan sorular", language)} onPress={() => router.push("/sss" as never)} />
+          <SetRow danger icon="trash-can-outline" label={translateCopy("Hesap silme", language)} detail={translateCopy("30 gün içinde geri alınabilir", language)} onPress={requestDeletion} />
+        </SetSection>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -337,63 +328,3 @@ function SupportStep({ icon, text }: { icon: keyof typeof MaterialCommunityIcons
     </View>
   );
 }
-
-function LegalRow({ body, icon, title }: { body: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string }) {
-  const { language } = useLanguage();
-  return (
-    <View style={{ flexDirection: "row", gap: 10 }}>
-      <MaterialCommunityIcons name={icon} size={20} color={colors.primary} />
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text selectable style={{ color: colors.ink, fontSize: 15, fontWeight: "900" }}>
-          {translateCopy(title, language)}
-        </Text>
-        <Text selectable style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>
-          {translateCopy(body, language)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  multiline,
-  placeholder
-}: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  multiline?: boolean;
-  placeholder?: string;
-}) {
-  const { language } = useLanguage();
-  return (
-    <View style={{ gap: 6 }}>
-      <Text selectable style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>
-        {translateCopy(label, language)}
-      </Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        multiline={multiline}
-        placeholder={placeholder}
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        style={{
-          backgroundColor: "#FAFBFC",
-          borderColor: colors.line,
-          borderRadius: 12,
-          borderWidth: 1,
-          color: colors.ink,
-          fontSize: 16,
-          minHeight: multiline ? 92 : 50,
-          padding: 14,
-          textAlignVertical: multiline ? "top" : "center"
-        }}
-      />
-    </View>
-  );
-}
-
