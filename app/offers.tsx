@@ -11,7 +11,9 @@ import { AuthRequired } from "@/components/auth-gate";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { WebContainer } from "@/components/web-container";
 import { WebFooter } from "@/components/web-landing";
-import { Card, EmptyState, PressLink, SectionTitle } from "@/components/ui";
+import { EmptyState, PressLink } from "@/components/ui";
+import { PanelLabel, SmallButton } from "@/components/panel-kit";
+import { Image } from "expo-image";
 import { moneyIn } from "@/lib/format";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useMounted } from "@/lib/layout";
@@ -28,11 +30,11 @@ import { useStore } from "@/lib/use-store";
  * bulmak zorundaydı. Karşı teklife yanıt da yalnız ilan sayfasında verilebiliyordu.
  */
 const TONE: Record<Offer["status"], { bg: string; line: string; ink: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string }> = {
-  pending: { bg: colors.goldSoft, line: colors.gold, ink: colors.goldInk, icon: "clock-outline", label: "Yanıt bekleniyor" },
-  countered: { bg: colors.primarySoft, line: colors.primary, ink: colors.primaryDark, icon: "swap-horizontal", label: "Karşı teklif geldi" },
-  accepted: { bg: colors.successSoft, line: colors.success, ink: colors.success, icon: "check-decagram", label: "Kabul edildi" },
-  rejected: { bg: colors.accentSoft, line: colors.accent, ink: colors.accent, icon: "close-circle-outline", label: "Kabul edilmedi" },
-  withdrawn: { bg: colors.surfaceAlt, line: colors.line, ink: colors.muted, icon: "undo", label: "Geri çekildi" }
+  pending: { bg: "#FEF3E2", line: colors.gold, ink: "#B54708", icon: "clock-outline", label: "Yanıt bekleniyor" },
+  countered: { bg: "#E8EFFE", line: colors.primary, ink: "#1D4ED8", icon: "swap-horizontal", label: "Karşı teklif geldi" },
+  accepted: { bg: "#E7F6EC", line: colors.success, ink: "#0F7A3D", icon: "check-decagram", label: "Kabul edildi" },
+  rejected: { bg: "#FDECEA", line: colors.accent, ink: "#B42318", icon: "close-circle-outline", label: "Kabul edilmedi" },
+  withdrawn: { bg: "#F2F4F7", line: colors.line, ink: "#475467", icon: "undo", label: "Geri çekildi" }
 };
 
 function OffersInner() {
@@ -72,90 +74,55 @@ function OffersInner() {
     }
   };
 
-  const renderRow = (o: Offer) => {
+  const renderRow = (o: Offer, idx: number) => {
     const l = findListing(o.listingId);
     const seller = findUser(o.sellerId);
     const t = TONE[o.status];
-    // Karşı teklif geldiyse gösterilecek tutar satıcının istediği tutardır.
+    // Karşı teklif geldiyse öne çıkan tutar satıcının istediğidir; alıcının teklifi altta üstü çizili.
     const shown = o.status === "countered" ? (o.counterAmount ?? o.amount) : o.amount;
-    // NÖTR kart (eskiden tüm satır durum-renginde boyanıyordu → renk çorbası). Durum
-    // artık ikon çipi + pill ile taşınır; kart beyaz kalır (app kart deseniyle uyumlu).
+    const confirmAccept = () => Alert.alert(translateCopy("Karşı teklifi kabul et", language), translateCopy("Satıcının karşı teklifi kabul edilsin mi? Kabulden sonra ödeme ve teslimatı satıcıyla doğrudan konuşursun.", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Kabul Et", language), onPress: () => void act(o.id, "accept_counter") }]);
+    const confirmReject = () => Alert.alert(translateCopy("Karşı teklifi reddet", language), translateCopy("Karşı teklif reddedilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Reddet", language), style: "destructive", onPress: () => void act(o.id, "reject_counter") }]);
+    const confirmWithdraw = () => Alert.alert(translateCopy("Teklifi geri çek", language), translateCopy("Gönderdiğin teklif geri çekilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Geri Çek", language), style: "destructive", onPress: () => void act(o.id, "withdrawn") }]);
+    const messageSeller = () => {
+      // Otomatik mesaj gönderilmez: sohbet boş açılır, mesajı kullanıcı yazar (bkz. lib/chat-starters.ts).
+      const c = startConversation(o.listingId, o.sellerId, "");
+      if (c) router.push({ pathname: "/chat/[id]", params: { id: c.id } });
+      else showToast(translateCopy("Mesaj başlatılamadı. İlanın veya hesabın durumunu kontrol et.", language), "info");
+    };
+    const hasActions = o.status === "countered" || o.status === "pending" || o.status === "accepted";
     return (
-      <View key={o.id} style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, gap: 8, padding: 12 }}>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push({ pathname: "/listing/[id]", params: { id: o.listingId } })}
-          style={({ pressed }) => ({ alignItems: "center", flexDirection: "row", gap: 9, opacity: pressed ? 0.7 : 1 })}
-        >
-          <View style={{ alignItems: "center", backgroundColor: t.bg, borderRadius: 9, height: 34, justifyContent: "center", width: 34 }}>
-            <MaterialCommunityIcons name={t.icon} size={18} color={t.ink} />
+      <View key={o.id} style={{ borderColor: colors.line, borderTopWidth: idx ? 1 : 0, gap: 10, opacity: busy === o.id ? 0.6 : 1, padding: 12 }}>
+        <Pressable accessibilityRole="link" accessibilityLabel={displayListingTitle(l?.title, translateCopy("İlan", language))} onPress={() => router.push({ pathname: "/listing/[id]", params: { id: o.listingId } })} style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+          {l?.image ? (
+            <Image source={{ uri: l.imageUrl || l.image }} contentFit="cover" style={{ backgroundColor: colors.line, borderRadius: 8, height: 52, width: 52 }} />
+          ) : (
+            <View style={{ alignItems: "center", backgroundColor: colors.surfaceAlt, borderRadius: 8, height: 52, justifyContent: "center", width: 52 }}><MaterialCommunityIcons name="tag-outline" size={20} color={colors.subtle} /></View>
+          )}
+          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 14, fontWeight: "800" }}>{displayListingTitle(l?.title, translateCopy("İlan", language))}</Text>
+            <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <View style={{ alignItems: "center", backgroundColor: t.bg, borderRadius: 6, flexDirection: "row", gap: 4, paddingHorizontal: 7, paddingVertical: 2 }}>
+                <View style={{ backgroundColor: t.ink, borderRadius: 3, height: 6, width: 6 }} />
+                <Text style={{ color: t.ink, fontSize: 11, fontWeight: "800" }}>{translateCopy(t.label, language)}</Text>
+              </View>
+              <Text numberOfLines={1} style={{ color: colors.muted, flexShrink: 1, fontSize: 12, fontWeight: "600" }}>{[seller?.name, shortDate(o.createdAt)].filter(Boolean).join(" · ")}</Text>
+            </View>
           </View>
-          <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontSize: 13.5, fontWeight: "900", minWidth: 0 }}>
-            {displayListingTitle(l?.title, translateCopy("İlan", language))}
-          </Text>
-          <Text style={{ color: t.ink, flexShrink: 0, fontSize: 15, fontWeight: "900" }}>{moneyIn(shown, l?.currency)}</Text>
+          <View style={{ alignItems: "flex-end", gap: 1 }}>
+            {o.status === "countered" ? <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{translateCopy("Satıcının teklifi", language)}</Text> : null}
+            <Text style={{ color: o.status === "rejected" || o.status === "withdrawn" ? colors.muted : colors.ink, fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "900", textDecorationLine: o.status === "withdrawn" ? "line-through" : "none" }}>{moneyIn(shown, l?.currency)}</Text>
+            {o.status === "countered" ? <Text style={{ color: colors.subtle, fontSize: 11.5, fontWeight: "600" }}>{translateCopy("seninki", language)} {moneyIn(o.amount, l?.currency)}</Text> : null}
+            {o.status !== "countered" && l && l.price > shown ? <Text style={{ color: colors.subtle, fontSize: 11.5, fontWeight: "600" }}>{translateCopy("ilan", language)} {moneyIn(l.price, l.currency)}</Text> : null}
+          </View>
         </Pressable>
-
-        <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-          <View style={{ backgroundColor: t.bg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-            <Text style={{ color: t.ink, fontSize: 11, fontWeight: "900" }}>{translateCopy(t.label, language)}</Text>
+        {o.note ? <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12.5, fontStyle: "italic", lineHeight: 18, paddingLeft: 64 }}>“{o.note}”</Text> : null}
+        {hasActions ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingLeft: 64 }}>
+            {o.status === "countered" ? <SmallButton primary icon="check" label="Karşı teklifi kabul et" onPress={busy ? () => undefined : confirmAccept} /> : null}
+            {o.status === "countered" ? <SmallButton label="Reddet" onPress={busy ? () => undefined : confirmReject} /> : null}
+            {o.status === "accepted" ? <SmallButton primary icon="message-text-outline" label="Satıcıyla mesajlaş" onPress={messageSeller} /> : null}
+            {o.status === "pending" ? <SmallButton danger icon="undo" label="Teklifi geri çek" onPress={busy ? () => undefined : confirmWithdraw} /> : null}
           </View>
-          <Text numberOfLines={1} style={{ color: colors.muted, flex: 1, fontSize: 11.5, fontWeight: "700", minWidth: 0 }}>
-            {o.status === "countered" ? `${translateCopy("senin teklifin", language)}: ${moneyIn(o.amount, l?.currency)} · ` : ""}
-            {seller ? `${seller.name} · ` : ""}
-            {shortDate(o.createdAt)}
-          </Text>
-        </View>
-
-        {o.status === "countered" ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy !== null}
-              onPress={() => Alert.alert(translateCopy("Karşı teklifi kabul et", language), translateCopy("Satıcının karşı teklifi kabul edilsin mi? Kabulden sonra ödeme ve teslimatı satıcıyla doğrudan konuşursun.", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Kabul Et", language), onPress: () => void act(o.id, "accept_counter") }])}
-              style={({ pressed }) => ({ alignItems: "center", backgroundColor: colors.success, borderRadius: 9, flexDirection: "row", gap: 6, opacity: busy !== null ? 0.5 : pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
-            >
-              <MaterialCommunityIcons name="check" size={15} color="#FFFFFF" />
-              <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "900" }}>
-                {busy === o.id ? translateCopy("…", language) : translateCopy("Kabul Et", language)}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy !== null}
-              onPress={() => Alert.alert(translateCopy("Karşı teklifi reddet", language), translateCopy("Karşı teklif reddedilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Reddet", language), style: "destructive", onPress: () => void act(o.id, "reject_counter") }])}
-              style={({ pressed }) => ({ alignItems: "center", borderColor: colors.line, borderRadius: 9, borderWidth: 1, opacity: busy !== null ? 0.5 : pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
-            >
-              <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Reddet", language)}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {o.status === "pending" ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy !== null}
-            onPress={() => Alert.alert(translateCopy("Teklifi geri çek", language), translateCopy("Gönderdiğin teklif geri çekilsin mi?", language), [{ text: translateCopy("Vazgeç", language), style: "cancel" }, { text: translateCopy("Geri Çek", language), style: "destructive", onPress: () => void act(o.id, "withdrawn") }])}
-            style={({ pressed }) => ({ alignItems: "center", alignSelf: "flex-start", borderColor: colors.accent, borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 40, opacity: busy !== null ? 0.5 : pressed ? 0.7 : 1, paddingHorizontal: 14 })}
-          >
-            <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "900" }}>{translateCopy("Teklifi geri çek", language)}</Text>
-          </Pressable>
-        ) : null}
-
-        {o.status === "accepted" ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              // Otomatik mesaj gönderilmez: sohbet boş açılır, mesajı kullanıcı yazar (bkz. lib/chat-starters.ts).
-              const c = startConversation(o.listingId, o.sellerId, "");
-              if (c) router.push({ pathname: "/chat/[id]", params: { id: c.id } });
-              else showToast(translateCopy("Mesaj başlatılamadı. İlanın veya hesabın durumunu kontrol et.", language), "info");
-            }}
-            style={({ pressed }) => ({ alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primary, borderRadius: 9, flexDirection: "row", gap: 6, opacity: pressed ? 0.85 : 1, paddingHorizontal: 14, paddingVertical: 9 })}
-          >
-            <MaterialCommunityIcons name="message-text-outline" size={15} color="#FFFFFF" />
-            <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "900" }}>{translateCopy("Satıcıyla mesajlaş", language)}</Text>
-          </Pressable>
         ) : null}
       </View>
     );
@@ -163,36 +130,30 @@ function OffersInner() {
 
   return (
     <ScrollView
-      contentContainerStyle={{ gap: 12, paddingBottom: 28 }}
+      contentContainerStyle={{ paddingBottom: 28 }}
       refreshControl={Platform.OS === "web" ? undefined : <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
       <WebContainer>
-        <View style={{ gap: 12, padding: 12 }}>
-          <Card>
-            <SectionTitle title="Tekliflerim" action={`${mine.length}`} />
-            <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: "600" }}>
-              {translateCopy("OrtakSat para tutmaz — kabul edilen teklifte ödeme ve teslimatı satıcıyla doğrudan yaparsın.", language)}
+        {/* Sade başlık + ince bölümler (2026-12-05): eskiden kart içinde başlık, simgeli 3 sayaç kutusu ve kart
+            içinde kart vardı; tutarlar durum rengine boyanıyordu (renk çorbası). */}
+        <View style={{ alignSelf: "center", gap: 14, maxWidth: 880, paddingHorizontal: 14, paddingVertical: 16, width: "100%" }}>
+          <View style={{ gap: 3 }}>
+            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, fontWeight: "900", letterSpacing: -0.3 }}>{translateCopy("Tekliflerim", language)}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600", lineHeight: 18 }}>
+              {mine.length ? `${mine.length} ${translateCopy("teklif", language)}${open.length ? ` · ${open.length} ${translateCopy("süren", language)}` : ""} · ` : ""}{translateCopy("OrtakSat para tutmaz; kabul edilen teklifte ödeme ve teslimatı satıcıyla doğrudan yaparsın.", language)}
             </Text>
-          </Card>
+          </View>
 
           {incomingTotal > 0 ? (
-            <PressLink href={"/seller?tab=teklifler" as Href} accessibilityLabel={translateCopy("Gelen teklifler", language)} style={{ alignItems: "center", backgroundColor: incomingPending ? colors.goldSoft : colors.surface, borderColor: incomingPending ? colors.gold : colors.line, borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
-              <MaterialCommunityIcons name="inbox-arrow-down-outline" size={22} color={incomingPending ? colors.gold : colors.primaryDark} />
-              <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}>{translateCopy("İlanlarına gelen teklifler", language)}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{incomingPending ? `${incomingPending} ${translateCopy("teklif yanıtını bekliyor", language)}` : `${incomingTotal} ${translateCopy("teklif · Satıcı panelinde yönet", language)}`}</Text>
+            <PressLink href={"/seller?tab=teklifler" as Href} accessibilityLabel={translateCopy("Gelen teklifler", language)} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: incomingPending ? "#F7C98B" : colors.line, borderLeftColor: incomingPending ? "#B54708" : colors.line, borderLeftWidth: incomingPending ? 3 : 1, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+              <MaterialCommunityIcons name="inbox-arrow-down-outline" size={19} color={incomingPending ? "#B54708" : colors.primaryDark} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800" }}>{translateCopy("İlanlarına gelen teklifler", language)}</Text>
+                <Text style={{ color: incomingPending ? "#B54708" : colors.muted, fontSize: 12, fontWeight: "700" }}>{incomingPending ? `${incomingPending} ${translateCopy("teklif yanıtını bekliyor", language)}` : `${incomingTotal} ${translateCopy("teklif", language)}`}</Text>
               </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
+              <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Yönet", language)}</Text>
+              <MaterialCommunityIcons name="chevron-right" size={18} color={colors.muted} />
             </PressLink>
-          ) : null}
-
-          {/* Stat çipleri (app hero/chip paritesi — eskiden başlık çıplaktı). */}
-          {mine.length > 0 ? (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <OfferMini icon="progress-clock" tint={colors.goldSoft} color={colors.gold} value={`${open.length}`} label={translateCopy("Süren", language)} />
-              <OfferMini icon="check-decagram" tint={colors.successSoft} color={colors.success} value={`${mine.filter((o) => o.status === "accepted").length}`} label={translateCopy("Kabul edilen", language)} />
-              <OfferMini icon="tag-multiple-outline" tint={colors.primarySoft} color={colors.primaryDark} value={`${mine.length}`} label={translateCopy("Toplam", language)} />
-            </View>
           ) : null}
 
           {mine.length === 0 ? (
@@ -204,34 +165,22 @@ function OffersInner() {
           ) : null}
 
           {open.length > 0 ? (
-            <Card>
-              <SectionTitle title="Süren teklifler" action={`${open.length}`} />
-              <View style={{ gap: 10 }}>{open.map(renderRow)}</View>
-            </Card>
+            <View style={{ gap: 8 }}>
+              <PanelLabel title="Süren teklifler" count={open.length} />
+              <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, overflow: "hidden" }}>{open.map(renderRow)}</View>
+            </View>
           ) : null}
 
           {closed.length > 0 ? (
-            <Card>
-              <SectionTitle title="Geçmiş" action={`${closed.length}`} />
-              <View style={{ gap: 10 }}>{closed.map(renderRow)}</View>
-            </Card>
+            <View style={{ gap: 8 }}>
+              <PanelLabel title="Geçmiş" count={closed.length} />
+              <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, overflow: "hidden" }}>{closed.map(renderRow)}</View>
+            </View>
           ) : null}
         </View>
       </WebContainer>
       <WebFooter />
     </ScrollView>
-  );
-}
-
-function OfferMini({ icon, tint, color, value, label }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; tint: string; color: string; value: string; label: string }) {
-  return (
-    <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flex: 1, gap: 6, minWidth: 0, padding: 10 }}>
-      <View style={{ alignItems: "center", backgroundColor: tint, borderRadius: 9, height: 30, justifyContent: "center", width: 30 }}>
-        <MaterialCommunityIcons name={icon} size={16} color={color} />
-      </View>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{value}</Text>
-      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10.5, fontWeight: "800" }}>{label}</Text>
-    </View>
   );
 }
 

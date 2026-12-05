@@ -53,3 +53,30 @@ export function subscribeRecent(cb: (ids: string[]) => void): () => void {
   listeners.add(cb);
   return () => { listeners.delete(cb); };
 }
+
+function persist(): void {
+  try {
+    const json = JSON.stringify(cache);
+    if (isWeb) {
+      if (typeof window !== "undefined" && window.localStorage) window.localStorage.setItem(KEY, json);
+    } else {
+      AsyncStorage.setItem(KEY, json).catch(() => {});
+    }
+  } catch {
+    // sessiz
+  }
+}
+
+/** Tek ilanı geçmişten çıkarır (Son Gezdiklerim ekranındaki "Kaldır"). */
+export function removeRecent(id: string): void {
+  cache = cache.filter((x) => x !== id);
+  emit();
+  persist();
+}
+
+/** Bu cihazdaki tüm gezinti geçmişini siler. */
+export function clearRecent(): void {
+  cache = [];
+  emit();
+  persist();
+}
