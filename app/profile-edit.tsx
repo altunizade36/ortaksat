@@ -25,7 +25,7 @@ import { actionLabel, fetchLoginHistory, type LoginEvent } from "@/lib/security-
 import { useStore } from "@/lib/use-store";
 import { supabase } from "@/lib/supabase";
 import { passwordStrength } from "@/lib/validation";
-import { displayNameIssue } from "@/lib/display-name";
+import { displayNameIssue, usernameIssue as usernameIssueOf } from "@/lib/display-name";
 import { isMobileApp } from "@/lib/mobile-app";
 import { MobileProfileEditor } from "@/components/mobile/profile-editor";
 import { NativeAdvancedFrame } from "@/components/mobile/advanced-frame";
@@ -95,7 +95,7 @@ function ProfileEditScreenInner() {
     let alive = true;
     setUsernameIssue("");
     if (!username || username === currentUser.username) return;
-    if (!/^[a-z0-9_]{3,30}$/.test(username)) { setUsernameIssue("3–30 karakter; küçük harf, rakam ve alt çizgi kullan."); return; }
+    { const issue = usernameIssueOf(username); if (issue) { setUsernameIssue(issue); return; } }
     const timer = setTimeout(() => {
       void supabase?.from("profiles").select("id").eq("username", username).neq("id", currentUser.id).limit(1).then(({ data, error }) => {
         if (alive && !error && data?.length) setUsernameIssue("Bu kullanıcı adı kullanılıyor.");
@@ -271,7 +271,7 @@ function ProfileEditScreenInner() {
       return;
     }
 
-    if ((username && !/^[a-z0-9_]{3,30}$/.test(username)) || usernameIssue === "Bu kullanıcı adı kullanılıyor.") {
+    if ((username && !!usernameIssueOf(username)) || usernameIssue === "Bu kullanıcı adı kullanılıyor.") {
       Alert.alert(translateCopy("Kullanıcı adı", language), translateCopy("Geçerli ve kullanılmayan bir kullanıcı adı seç (3–30 karakter; küçük harf, rakam, alt çizgi).", language));
       return;
     }

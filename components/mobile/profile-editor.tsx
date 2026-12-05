@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { displayNameIssue } from "@/lib/display-name";
+import { displayNameIssue, usernameIssue as usernameIssueOf } from "@/lib/display-name";
 import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -24,7 +24,7 @@ export function MobileProfileEditor() {
   const [username,setUsername]=useState(user.username||""),[districtId,setDistrictId]=useState<number|undefined>(user.districtId),[website,setWebsite]=useState(user.website||""),[instagram,setInstagram]=useState(user.instagram||""),[email,setEmail]=useState(""),[usernameIssue,setUsernameIssue]=useState("");
   const locked = useRef(false);
   useEffect(()=>{let alive=true;void supabase?.auth.getUser().then(({data})=>{if(alive)setEmail(data.user?.email||"");});return()=>{alive=false;};},[]);
-  useEffect(()=>{let alive=true;setUsernameIssue("");if(!username||username===user.username)return;if(!/^[a-z0-9_]{3,30}$/.test(username)){setUsernameIssue("3–30 karakter; küçük harf, rakam ve alt çizgi kullan.");return;}const timer=setTimeout(()=>{void supabase?.from("profiles").select("id").eq("username",username).neq("id",user.id).limit(1).then(({data,error})=>{if(alive)setUsernameIssue(error?"Kullanıcı adı kontrol edilemedi; kaydederken yeniden kontrol edilecek.":data?.length?"Bu kullanıcı adı kullanılıyor.":"");});},350);return()=>{alive=false;clearTimeout(timer);};},[username,user.username,user.id]);
+  useEffect(()=>{let alive=true;setUsernameIssue("");if(!username||username===user.username)return;{const issue=usernameIssueOf(username);if(issue){setUsernameIssue(issue);return;}}const timer=setTimeout(()=>{void supabase?.from("profiles").select("id").eq("username",username).neq("id",user.id).limit(1).then(({data,error})=>{if(alive)setUsernameIssue(error?"Kullanıcı adı kontrol edilemedi; kaydederken yeniden kontrol edilecek.":data?.length?"Bu kullanıcı adı kullanılıyor.":"");});},350);return()=>{alive=false;clearTimeout(timer);};},[username,user.username,user.id]);
   const dirty = name !== user.name || phone !== (user.phone || "") || bio !== (user.bio || "") || city !== (user.city || "") || avatar !== user.avatar || cover !== (user.cover ?? null) || username!==(user.username||"") || districtId!==user.districtId || website!==(user.website||"") || instagram!==(user.instagram||"");
   const allowLeave=useUnsavedForm(dirty,saving||picking);
   function leave(){if(!saving&&!picking){if(router.canGoBack())router.back();else router.replace("/profile");}}
@@ -47,7 +47,7 @@ export function MobileProfileEditor() {
     if (locked.current || picking) return;
     if (name.trim().length < 2) { setError("Ad soyad en az 2 karakter olmalı."); return; }
     if (phone.trim() && !/^\+?[\d\s()-]{10,24}$/.test(phone.trim())) { setError("Geçerli bir telefon numarası gir."); return; }
-    if(username&&!/^[a-z0-9_]{3,30}$/.test(username)||usernameIssue==="Bu kullanıcı adı kullanılıyor."){setError("Geçerli ve kullanılmayan bir kullanıcı adı seç.");return;}
+    if(username&&!!usernameIssueOf(username)||usernameIssue==="Bu kullanıcı adı kullanılıyor."){setError("Geçerli ve kullanılmayan bir kullanıcı adı seç.");return;}
     {const issue=displayNameIssue(name);if(issue){setError(issue);return;}}
     if(website&&(!/^https:\/\/[^\s]+$/i.test(website)||website.length>200)){setError("Web sitesi https:// ile başlamalı ve en fazla 200 karakter olmalı.");return;}
     if(instagram&&!/^[A-Za-z0-9_.]{1,30}$/.test(instagram)){setError("Geçerli bir Instagram kullanıcı adı gir.");return;}

@@ -22,6 +22,9 @@ export function validateListingTitle(value: string): { ok: boolean; title: strin
     error = `Başlık en fazla ${LISTING_TITLE_LIMITS.max} karakter olabilir. Lütfen kısaltın.`;
   else if (!/[\p{L}0-9]/u.test(title))
     error = "Başlıkta ürününüzü tanımlayan harf veya rakam bulunmalı.";
+  // Sunucu (private.guard_listing_content) ile aynı: başlıkta cep telefonu yok.
+  else if (/(^|[^0-9])(\+?90[ .-]?|0)?\(?5[0-9]{2}\)?[ .-]?[0-9]{3}[ .-]?[0-9]{2}[ .-]?[0-9]{2}([^0-9]|$)/.test(title))
+    error = "Başlığa telefon numarası yazılamaz; alıcılar sana mesajla ulaşır.";
   return { ok: !error, title, error };
 }
 /** Presentation only: preserve stored originals so the editor can explain invalid legacy input. */

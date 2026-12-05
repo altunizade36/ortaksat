@@ -38,3 +38,12 @@ export function displayNameIssue(raw: string): string | null {
   if (INSTRUCTION.test(f)) return "Bu ad kullanılamaz; lütfen gerçek adını ya da mağaza adını yaz.";
   return null;
 }
+
+/** Kullanıcı adı (@ad) kuralı; sunucuda `private.guard_profile_fields` aynısını zorlar. */
+const RESERVED_USERNAME = /(admin|yonetici|moderator|moderasyon|ortaksat|destek|support|root|official|resmi|staff|guvenlik|security|sistem|system)/;
+export function usernameIssue(raw: string): string | null {
+  const u = raw.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,30}$/.test(u)) return "3–30 karakter; küçük harf, rakam ve alt çizgi kullan.";
+  if (RESERVED_USERNAME.test(u)) return "Bu kullanıcı adı yönetici, destek ya da OrtakSat ekibi izlenimi verdiği için kullanılamaz.";
+  return null;
+}
