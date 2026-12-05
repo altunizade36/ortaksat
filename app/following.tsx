@@ -10,10 +10,14 @@ import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { FavoritesHubTabs } from "@/components/favorites-hub-tabs";
 import { headingLevel } from "@/lib/heading";
+import { useMounted } from "@/lib/layout";
 import { PrimaryButton } from "@/components/ui";
+import { MobileBottomNav, MobileScreen } from "@/components/mobile/ui";
+import { SmallButton } from "@/components/panel-kit";
+import { isMobileApp } from "@/lib/mobile-app";
+import { useIsWideWeb } from "@/lib/layout";
 import { WebFooter } from "@/components/web-landing";
 import { translateCopy, useLanguage } from "@/lib/i18n";
-import { useMounted } from "@/lib/layout";
 import { marketplaceCardGrid } from "@/lib/card-layout";
 import { fetchListingsBySellers } from "@/lib/supabase-data";
 import type { Listing, User } from "@/lib/types";
@@ -46,9 +50,12 @@ function FollowingInner() {
   const { followedSellerIds, findUser, listings, refreshUserData, toggleFollow } = useStore();
   const { refreshing, onRefresh } = useNativeRefresh(refreshUserData);
 
+  const wideWeb = useIsWideWeb();
+  // Uygulama / dar web: MobileScreen (kendi üst çubuğu, 16 kenar boşluğu). Masaüstü: site başlığı + 1280 ortalı sayfa.
+  const asMobile = isMobileApp || !wideWeb;
   const gap = 8;
-  const horizontalPadding = 12;
-  const cardWidth = marketplaceCardGrid({ available: width - horizontalPadding * 2, gap, minCardWidth: 142, maxCardWidth: 210, minColumns: 2, maxColumns: 4 }).cardWidth;
+  const horizontalPadding = asMobile ? 16 : 12;
+  const cardWidth = marketplaceCardGrid({ available: Math.min(width, 1280) - horizontalPadding * 2, gap, minCardWidth: 142, maxCardWidth: 210, minColumns: 2, maxColumns: asMobile ? 4 : 5 }).cardWidth;
 
   // Takip edilen satıcıların aktif ilanlarını sunucudan getir (bellek penceresinde
   // olmayabilir → beslemesi eksik kalmasın). Yerel listelerle birleştirilir.
@@ -93,65 +100,47 @@ function FollowingInner() {
   const SORT_LABEL = { new: "En yeni", priceAsc: "Fiyat: artan", priceDesc: "Fiyat: azalan" } as const;
   const resolveOwner = (ownerId: string) => findUser(ownerId) ?? feedUsers.find((u) => u.id === ownerId);
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: colors.background, flex: 1 }}
-      contentContainerStyle={{ backgroundColor: colors.background, flexGrow: 1, paddingBottom: 0 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-    >
-      {/* İçerik 1280 ortalı (layout standardı); footer full-bleed + dibe sabit. */}
-      <View style={{ alignSelf: "center", gap: 14, maxWidth: 1280, paddingHorizontal: horizontalPadding, paddingTop: 16, width: "100%" }}>
-        {/* Markalı başlık: ikon çipi + sayı çipi (empty-state'lerle ve app'in çip diliyle tutarlı). */}
-        <View style={{ alignItems: "center", flexDirection: "row", gap: 11 }}>
-          <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, height: 46, justifyContent: "center", width: 46 }}>
-            <MaterialCommunityIcons name="storefront-check-outline" size={24} color={colors.primaryDark} />
+  const body = (
+    <>
+        {!asMobile ? (
+          <View style={{ alignItems: "baseline", flexDirection: "row", gap: 8 }}>
+            <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{translateCopy("Favori Satıcılarım", language)}</Text>
+            {followedSellerIds.length > 0 ? <Text style={{ color: colors.muted, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "700" }}>{followedSellerIds.length}</Text> : null}
           </View>
-          <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
-            <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-              <Text accessibilityRole="header" {...headingLevel(1)} style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{translateCopy("Takip Ettiklerin", language)}</Text>
-              {followedSellerIds.length > 0 ? (
-                <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 }}>
-                  <Text style={{ color: colors.primaryDark, fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "900" }}>{followedSellerIds.length}</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13, fontWeight: "600" }}>
-              {followedSellerIds.length > 0
-                ? translateCopy("Takip ettiğin satıcıların yeni ilanları burada.", language)
-                : translateCopy("Takip ettiğin satıcıların yeni ilanları burada toplanır.", language)}
-            </Text>
-          </View>
-        </View>
+        ) : null}
 
         <View style={{ maxWidth: 620, width: "100%" }}><FavoritesHubTabs active="sellers" /></View>
 
         {/* Takip edilen SATICILAR: kimi takip ettiğini gör, mağazasına geç, takibi buradan bırak.
             Eskiden sayfa yalnız ilanları gösteriyordu; ilanı olmayan satıcı hiç görünmüyordu. */}
         {followedSellerIds.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
-            {followedSellerIds.map((sellerId) => {
+          <View style={{ backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, maxWidth: asMobile ? undefined : 720, overflow: "hidden", width: "100%" }}>
+            {followedSellerIds.map((sellerId, i) => {
               const seller = resolveOwner(sellerId);
-              const activeCount = items.filter((l) => l.ownerId === sellerId).length;
+              const own = items.filter((l) => l.ownerId === sellerId);
+              const fresh = own.filter((l) => new Date(l.createdAt ?? 0).getTime() >= weekAgo).length;
               const name = seller?.name || translateCopy("Satıcı", language);
+              const on = sellerFilter === sellerId;
               return (
-                <View key={sellerId} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: sellerFilter === sellerId ? colors.primary : colors.line, borderRadius: 14, borderWidth: sellerFilter === sellerId ? 2 : 1, gap: 6, paddingHorizontal: 12, paddingVertical: 12, width: 148 }}>
-                  <Pressable accessibilityRole="link" accessibilityLabel={`${name} ${translateCopy("mağazası", language)}`} onPress={() => router.push(`/store/${sellerId}` as never)} style={{ alignItems: "center", gap: 6, width: "100%" }}>
-                    <UserAvatar uri={seller?.avatar} name={name} size={52} />
-                    <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13.5, fontWeight: "800", maxWidth: "100%" }}>{name}</Text>
-                    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{activeCount > 0 ? `${activeCount} ${translateCopy("aktif ilan", language)}` : translateCopy("Aktif ilan yok", language)}</Text>
+                <View key={sellerId} style={{ alignItems: "center", backgroundColor: on ? "#F5F8FF" : colors.surface, borderTopColor: colors.line, borderTopWidth: i ? 1 : 0, flexDirection: "row", gap: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`${name} ${translateCopy("mağazası", language)}`} onPress={() => router.push(`/store/${sellerId}` as never)} style={{ alignItems: "center", flex: 1, flexDirection: "row", gap: 10, minWidth: 0 }}>
+                    <UserAvatar uri={seller?.avatar} name={name} size={40} />
+                    <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 14, fontWeight: "800" }}>{name}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>
+                        {own.length > 0 ? `${own.length} ${translateCopy("aktif ilan", language)}` : translateCopy("Aktif ilan yok", language)}
+                        {fresh > 0 ? <Text style={{ color: "#0F7A3D", fontWeight: "800" }}>{` · ${fresh} ${translateCopy("yeni", language)}`}</Text> : null}
+                      </Text>
+                    </View>
                   </Pressable>
-                  {activeCount > 0 ? (
-                    <Pressable testID="following-filter-seller" accessibilityRole="button" accessibilityState={{ selected: sellerFilter === sellerId }} accessibilityLabel={`${name} ${translateCopy("ilanlarını göster", language)}`} onPress={() => setSellerFilter(sellerFilter === sellerId ? null : sellerId)} hitSlop={6} style={{ alignItems: "center", backgroundColor: sellerFilter === sellerId ? colors.primary : colors.primarySoft, borderRadius: 999, justifyContent: "center", minHeight: 32, paddingHorizontal: 12, width: "100%" }}>
-                      <Text style={{ color: sellerFilter === sellerId ? "#FFFFFF" : colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{translateCopy(sellerFilter === sellerId ? "Tümünü göster" : "İlanlarını göster", language)}</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${translateCopy("takibini bırak", language)}`} onPress={() => toggleFollow(sellerId)} hitSlop={6} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 999, borderWidth: 1, justifyContent: "center", minHeight: 32, paddingHorizontal: 12, width: "100%" }}>
-                    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{translateCopy("Takibi bırak", language)}</Text>
+                  {own.length > 0 ? <View testID="following-filter-seller"><SmallButton primary={on} label={on ? "Tümü" : "İlanları"} onPress={() => setSellerFilter(on ? null : sellerId)} /></View> : null}
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${translateCopy("takibini bırak", language)}`} onPress={() => toggleFollow(sellerId)} hitSlop={8} style={{ alignItems: "center", height: 32, justifyContent: "center", width: 28 }}>
+                    <MaterialCommunityIcons name="account-minus-outline" size={19} color={colors.muted} />
                   </Pressable>
                 </View>
               );
             })}
-          </ScrollView>
+          </View>
         ) : null}
 
         {loading ? (
@@ -206,8 +195,24 @@ function FollowingInner() {
           </View>
           </>
         )}
-      </View>
+    </>
+  );
 
+  if (asMobile) {
+    return (
+      <MobileScreen title={translateCopy("Favori Satıcılarım", language)} bottom={isMobileApp ? <MobileBottomNav /> : undefined} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
+        <View style={{ gap: 14, paddingBottom: 24, paddingTop: 8 }}>{body}</View>
+      </MobileScreen>
+    );
+  }
+  return (
+    <ScrollView
+      style={{ backgroundColor: colors.background, flex: 1 }}
+      contentContainerStyle={{ backgroundColor: colors.background, flexGrow: 1, paddingBottom: 0 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+    >
+      {/* İçerik 1280 ortalı (layout standardı); footer full-bleed + dibe sabit. */}
+      <View style={{ alignSelf: "center", gap: 14, maxWidth: 1280, paddingHorizontal: horizontalPadding, paddingTop: 16, width: "100%" }}>{body}</View>
       <WebFooter />
     </ScrollView>
   );
