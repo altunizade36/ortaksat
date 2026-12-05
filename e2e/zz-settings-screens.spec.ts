@@ -1,6 +1,6 @@
 import { test, type Browser } from "@playwright/test";
 import * as fs from "fs";
-import { createConfirmedUser, resetAuthRateLimits, runSql, uniqueEmail } from "./helpers/supabase-admin";
+import { createConfirmedUser, resetAuthRateLimits, runSql, uniqueEmail, E2E_LISTING_TAG } from "./helpers/supabase-admin";
 
 /**
  * AYARLAR & DESTEK EKRANLARI görsel turu (Hesabım üçüncü grup): Hesap Ayarları, Profili Düzenle, Hesap Güvenliği,
@@ -45,6 +45,12 @@ test("ayarlar & destek ekranları görsel tur", async ({ browser }) => {
   await runSql(`select set_config('request.jwt.claims', json_build_object('sub','${me}','role','authenticated')::text, true), set_config('request.jwt.claim.sub', '${me}', true); insert into reports (reporter_id, reported_user_id, reason, details, status, created_at) values
     ('${me}', '${other}', 'Dolandırıcılık şüphesi', 'Kapora istedi, ürünü göstermedi.', 'reviewing', now() - interval '2 days')`);
 
+  // Profilim'in dolu hâli için iki ilan.
+  const pics = (await runSql<Array<{ u: string }>>(`select distinct cover_image_url u from listings where cover_image_url like '%/storage/v1/object/public/listing-images/%' and status='active' limit 2`)).map((r) => r.u);
+  for (const [i, [title, price]] of ([["Sony PlayStation 5 Slim Dijital", 21900], ["Nintendo Switch OLED Beyaz", 11800]] as Array<[string, number]>).entries()) {
+    await runSql(`insert into listings (owner_id, title, slug, description, price, commission_type, commission_value, category, location, status, partnership_mode, currency, stock_count, cover_image_url, attributes) values ('${me}', '${title} ${E2E_LISTING_TAG}', 'e2e-set-${Date.now()}-${i}', 'Kutulu, faturalı, az kullanılmış.', ${price}, 'rate', 8, 'Elektronik', 'İstanbul / Kadıköy', 'active', 'open', 'TRY', 1, '${pics[i % Math.max(1, pics.length)] ?? ""}', '{}'::jsonb)`);
+  }
+
   const vps = [
     { name: "desk", width: 1440, height: Number(process.env.SET_H_DESK || 1500), mobile: false },
     { name: "phone", width: 390, height: Number(process.env.SET_H_PHONE || 1800), mobile: true }
@@ -58,7 +64,8 @@ test("ayarlar & destek ekranları görsel tur", async ({ browser }) => {
     ["/engellenenler", "17-engellenenler"],
     ["/support", "18-destek"],
     ["/reports", "19-sikayetlerim"],
-    ["/legal", "20-yasal"]
+    ["/legal", "20-yasal"],
+    ["/profile", "21-profilim"]
   ];
   const only = (process.env.SET_SHOTS || "").split(",").filter(Boolean);
   for (const vp of vps) {

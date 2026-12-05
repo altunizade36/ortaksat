@@ -36,7 +36,6 @@ export default function LegalScreen() {
   const {
     authError,
     createSupportTicket,
-    currentUser,
     recordLegalConsent
   } = useStore();
   const router = useRouter();

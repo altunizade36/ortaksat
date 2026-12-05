@@ -30,6 +30,7 @@ import {
   partnershipStatusLabels,
 } from "@/lib/status-labels";
 import type { Listing, Partnership } from "@/lib/types";
+import { SetButton, SetRow, SetSection } from "@/components/settings-kit";
 import {
   MobileScreen,
   MobileButton,
@@ -39,10 +40,16 @@ import {
   mobile,
   ms,
   useMobileLayout,
-  type MobileIcon,
 } from "./ui";
 
 type Tab = "overview" | "listings" | "partnerships" | "requests" | "favorites";
+
+/** "Ara 2026" — toLocaleDateString Hermes'te yavaş; elle biçimlenir. */
+function memberSince(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"][d.getMonth()]} ${d.getFullYear()}`;
+}
 
 export function MobileProfile({
   mode = "profile",
@@ -194,11 +201,18 @@ export function MobileProfile({
       listingStatusLabels[l.status] === listingFilter,
   );
   const tabs: { key: Tab; label: string }[] = [
+    ...(mode === "profile" ? [{ key: "overview" as Tab, label: "Genel" }] : []),
     { key: "listings", label: "İlanlarım" },
     { key: "partnerships", label: "Ortaklıklarım" },
     { key: "requests", label: "Ortaklık Talepleri" },
     { key: "favorites", label: "Favorilerim" },
   ];
+  const strip = ([
+    { key: "listings", label: "Yayında ilan", n: mine.filter((l) => l.status === "active").length, warn: false },
+    { key: "partnerships", label: "Aktif ortaklık", n: active.length, warn: false },
+    { key: "requests", label: "Bekleyen talep", n: pending.length, warn: true },
+    { key: "favorites", label: "Favori", n: favorites.length, warn: false }
+  ] as const).filter((x) => x.n > 0).map((x) => ({ ...x, value: String(x.n) }));
   const empty = (text: string) => (
     <MobileCard>
       <Text style={ms.muted}>
@@ -486,141 +500,71 @@ export function MobileProfile({
             {me.bio ||
               "Profilini düzenleyerek kendini ve uzmanlık alanlarını tanıtabilirsin."}
           </Text>
-          <View style={[ms.row, { marginVertical: 12, flexWrap: "wrap" }]}>
-            {me.createdAt && (
-              <Text style={ms.muted}>
-                Üye:{" "}
-                {new Date(me.createdAt).toLocaleDateString("tr-TR", {
-                  month: "long",
-                  year: "numeric",
-                })}
-              </Text>
-            )}
-            <Icon name="star" size={18} color="#FFB900" />
-            <Text style={ms.muted}>
-              {me.rating > 0
-                ? `${me.rating.toFixed(1)} değerlendirme puanı`
-                : "Henüz değerlendirme yok"}
-            </Text>
+          <Text style={{ color: mobile.muted, fontSize: 12, marginTop: 6 }}>
+            {[me.createdAt ? `Üye: ${memberSince(me.createdAt)}` : "", me.rating > 0 ? `★ ${me.rating.toFixed(1)}` : "Henüz değerlendirme yok"].filter(Boolean).join(" · ")}
+          </Text>
+          {/* Rakam şeridi: yalnız sıfır olmayanlar (yeni üyede dört "0" kutusu yerine hiç yok). */}
+          {ready && strip.length > 0 && (
+            <View style={{ flexDirection: "row", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E9EDF3", borderRadius: 12, marginTop: 12, overflow: "hidden" }}>
+              {strip.map((x, i) => (
+                <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`${x.label}: ${x.value}`} onPress={() => (x.key === "favorites" ? router.push("/favorites") : select(x.key))} style={({ pressed }) => ({ flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 1, borderLeftWidth: i ? 1 : 0, borderLeftColor: "#E9EDF3", backgroundColor: pressed ? "#F5F8FD" : "#FFFFFF" })}>
+                  <Text style={{ fontSize: 18, fontWeight: "800", color: x.warn ? "#B54708" : mobile.ink }}>{x.value}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 11.5, color: mobile.muted }}>{x.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12, marginBottom: 4 }}>
+            <SetButton primary icon="plus" label="İlan ver" onPress={() => router.push("/create")} />
+            <SetButton icon="storefront-outline" label="Mağazamı gör" onPress={() => router.push(`/store/${me.id}` as never)} />
           </View>
-          <View style={s.stats}>
-            {(
-              [
-                {
-                  icon: "text-box",
-                  value: mine.filter((l) => l.status === "active").length,
-                  label: "Aktif İlanım",
-                  key: "listings",
-                },
-                {
-                  icon: "handshake",
-                  value: active.length,
-                  label: "Aktif Ortaklığım",
-                  key: "partnerships",
-                },
-                {
-                  icon: "account-group",
-                  value: pending.length,
-                  label: "Ortaklık Talebi",
-                  key: "requests",
-                },
-                {
-                  icon: "heart",
-                  value: favorites.length,
-                  label: "Favori İlanım",
-                  key: "favorites",
-                },
-              ] as const
-            ).map((stat) => (
-              <Pressable
-                key={stat.key}
-                accessibilityRole="button"
-                accessibilityLabel={stat.label}
-                onPress={() => select(stat.key)}
-                style={{
-                  flex: 1,
-                  alignItems: "center",
-                  gap: 7,
-                  paddingVertical: 13,
-                }}
-              >
-                <Icon name={stat.icon} size={24} color={mobile.teal} />
-                <Text
-                  style={{ fontWeight: "800", fontSize: 17, color: mobile.ink }}
-                >
-                  {ready ? stat.value : "…"}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 9,
-                    textAlign: "center",
-                    color: mobile.muted,
-                  }}
-                >
-                  {stat.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={[ms.row, { marginVertical: 12 }]}>
-            {(
-              [
-                {
-                  icon: "plus",
-                  label: "Yeni İlan Ver",
-                  action: () => router.push("/create"),
-                },
-                {
-                  icon: "send-outline",
-                  label: "İlanlarım",
-                  action: () => router.push("/seller"),
-                },
-                {
-                  icon: "handshake-outline",
-                  label: "Ortaklıklarım",
-                  action: () => select("partnerships"),
-                },
-                {
-                  icon: "heart-outline",
-                  label: "Favorilerim",
-                  action: () => router.push("/favorites"),
-                },
-              ] as const
-            ).map((action, i) => (
-              <Pressable
-                key={action.label}
-                accessibilityRole="button"
-                onPress={action.action}
-                style={[s.quick, i === 0 && { backgroundColor: mobile.teal }]}
-              >
-                <Icon
-                  name={action.icon}
-                  size={26}
-                  color={i === 0 ? "white" : mobile.ink}
-                />
-                <Text
-                  numberOfLines={action.label.includes(" ") ? 2 : 1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                  style={{
-                    fontSize: 10,
-                    color: i === 0 ? "white" : mobile.ink,
-                    textAlign: "center",
-                    fontWeight: "600",
-                  }}
-                >
-                  {action.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          {tab === "overview" ? (
+            <>
+              {pending.length > 0 && (
+                <SetSection title={`Ortaklık talebi · ${pending.length}`} right={pending.length > 2 ? <Pressable accessibilityRole="button" onPress={() => select("requests")}><Text style={s.link}>Tümü ›</Text></Pressable> : undefined}>
+                  {pending.slice(0, 2).map((p, i) => { const l = byId.get(p.listingId), person = store.findUser(p.partnerId); return (
+                    <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: "#E9EDF3" }}>
+                      <SafeRemoteImage uri={l?.image} style={{ width: 44, height: 44, borderRadius: 8 }} />
+                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                        <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: "700", color: mobile.ink }}>{person?.name || "Ortak adayı"}</Text>
+                        <Text numberOfLines={1} style={{ fontSize: 12, color: mobile.muted }}>{l ? displayListingTitle(l.title) : "İlan"}</Text>
+                      </View>
+                      <SetButton label="İncele" onPress={() => select("requests")} />
+                    </View>
+                  ); })}
+                </SetSection>
+              )}
+              {mine.length > 0 && (
+                <SetSection title="İlanlarım" right={<Pressable accessibilityRole="button" onPress={() => router.push("/seller")}><Text style={s.link}>Tümü ›</Text></Pressable>}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 10 }}>{mine.slice(0, 3).map(listingCard)}</View>
+                </SetSection>
+              )}
+              {active.length > 0 && (
+                <SetSection title="Ortaklıklarım" right={<Pressable accessibilityRole="button" onPress={() => select("partnerships")}><Text style={s.link}>Tümü ›</Text></Pressable>}>
+                  <View style={{ padding: 8, gap: 8 }}>{active.slice(0, 3).map(partnershipRow)}</View>
+                </SetSection>
+              )}
+              <SetSection title="Hesabım">
+                <SetRow first icon="format-list-bulleted" label="İlanlarım" value={mine.length ? String(mine.length) : undefined} onPress={() => router.push("/seller")} />
+                <SetRow icon="handshake-outline" label="Ortaklıklarım" value={myPartnerships.length ? String(myPartnerships.length) : undefined} onPress={() => select("partnerships")} />
+                <SetRow icon="wallet-outline" label="Kazançlarım" onPress={() => router.push("/earnings")} />
+                <SetRow icon="chart-line" label="Satış ve ödeme yönetimi" onPress={() => router.push({ pathname: mode === "partner" ? "/partner" : "/seller", params: { view: "advanced" } } as never)} />
+                <SetRow icon="tag-outline" label="Tekliflerim" onPress={() => router.push("/offers")} />
+                <SetRow icon="heart-outline" label="Favorilerim" value={favorites.length ? String(favorites.length) : undefined} onPress={() => router.push("/favorites")} />
+                <SetRow icon="chat-outline" label="Mesajlarım" onPress={() => router.push("/messages")} />
+              </SetSection>
+              <SetSection>
+                <SetRow first icon="cog-outline" label="Hesap ayarları" onPress={() => router.push("/account-settings" as never)} />
+              </SetSection>
+            </>
+          ) : (
+          <>
           <HorizontalScroll
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 16, marginBottom: 14 }}
           >
             {tabs.map((t) => {
-              const on =
-                tab === t.key || (tab === "overview" && t.key === "listings");
+              const on = tab === t.key;
               return (
                 <Pressable
                   key={t.key}
@@ -649,7 +593,7 @@ export function MobileProfile({
               );
             })}
           </HorizontalScroll>
-          {tab === "overview" || tab === "listings" || tab === "favorites" ? (
+          {tab === "listings" || tab === "favorites" ? (
             <>
               {heading(
                 tab === "favorites" ? "Favori İlanlarım" : "İlanlarım",
@@ -684,7 +628,7 @@ export function MobileProfile({
               )}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {listingItems
-                  .slice(0, tab === "overview" ? 3 : limit)
+                  .slice(0, limit)
                   .map(listingCard)}
               </View>
               {!listingItems.length &&
@@ -693,17 +637,17 @@ export function MobileProfile({
                     ? "Henüz favori ilanın yok. Keşfet ekranından ilanları kaydedebilirsin."
                     : "Bu durumda bir ilanın bulunmuyor.",
                 )}
-              {listingItems.length > limit && tab !== "overview" && (
+              {listingItems.length > limit && (
                 <MobileButton secondary onPress={() => setLimit((v) => v + 12)}>
                   Diğer ilanları göster
                 </MobileButton>
               )}
             </>
           ) : null}
-          {tab === "overview" || tab === "partnerships" ? (
+          {tab === "partnerships" ? (
             <>
               {heading("Ortaklıklarım", "partnerships")}
-              {tab === "partnerships" && (
+              {(
                 <View style={[ms.wrap, { marginBottom: 12 }]}>
                   {["Aktif", "Onay bekliyor", "Tümü"].map((label) => (
                     <MobileChip
@@ -719,7 +663,7 @@ export function MobileProfile({
                 </View>
               )}
               {visiblePartnerships
-                .slice(0, tab === "overview" ? 3 : limit)
+                .slice(0, limit)
                 .map(partnershipRow)}
               {!visiblePartnerships.length &&
                 empty(
@@ -732,10 +676,10 @@ export function MobileProfile({
               )}
             </>
           ) : null}
-          {tab === "overview" || tab === "requests" ? (
+          {tab === "requests" ? (
             <>
               {heading("Ortaklık Talepleri", "requests")}
-              {pending.slice(0, tab === "overview" ? 3 : limit).map((p) => {
+              {pending.slice(0, limit).map((p) => {
                 const l = byId.get(p.listingId),
                   person = store.findUser(p.partnerId),
                   // Ortağın komisyon önerisi: yalnız ilan komisyonundan yüksekse ayrıca sunulur.
@@ -827,42 +771,8 @@ export function MobileProfile({
               çekebilirsin.
             </Text>
           )}
-          <View style={{ gap: 8, marginTop: 18 }}>
-            {/* Kendi mağazasını alıcının gördüğü haliyle açar (ilan sırası: İlanlarım › Mağaza Sırası). */}
-            <MobileButton
-              secondary
-              icon="storefront-outline"
-              onPress={() => router.push(`/store/${me.id}` as never)}
-            >
-              Mağazamı Gör
-            </MobileButton>
-            <MobileButton
-              secondary
-              icon="chart-line"
-              onPress={() =>
-                router.push({
-                  pathname: mode === "partner" ? "/partner" : "/seller",
-                  params: { view: "advanced" },
-                } as never)
-              }
-            >
-              Satış ve ödeme yönetimi
-            </MobileButton>
-            <MobileButton
-              secondary
-              icon="wallet-outline"
-              onPress={() => router.push("/earnings")}
-            >
-              Kazançlarım
-            </MobileButton>
-            <MobileButton
-              secondary
-              icon="chat-outline"
-              onPress={() => router.push("/messages")}
-            >
-              Mesajlarım
-            </MobileButton>
-          </View>
+          </>
+          )}
         </View>
         <CompactFooter />
       </ScrollView>

@@ -5,7 +5,6 @@ import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { UserAvatar } from "@/components/user-avatar";
 import { OptionSheet } from "@/components/option-sheet";
-import { Alert } from "@/lib/alert";
 import {LocationSelector} from "@/components/location-selector";
 import {provinces} from "@/lib/locations";
 import {supabase} from "@/lib/supabase";
