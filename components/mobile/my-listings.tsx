@@ -92,7 +92,9 @@ export function MobileMyListings() {
     {visible.slice(0,limit).map(l=>{
       const photos=listingPhotos(l),max=maximumPartners(l),trail=listingCategoryTrail(store.categoryTree,l),leaf=trail[trail.length-1],note=visibilityNote(l.status);
       const place=trail.length?trail.slice(-2).map(n=>n.label).join(" › "):l.category;
-      const look=STATUS_LOOK[l.status]??{fg:mobile.muted,bg:"#F2F4F7"};
+      // Stoku biten yayındaki ilan: web satıcı paneliyle aynı "Tükendi" (eskiden uygulamada "Yayında" görünüyordu).
+      const soldOut=l.status==="active"&&l.attributes?._formKey!=="arayan"&&l.stockCount<=0;
+      const look=soldOut?{fg:"#B42318",bg:"#FDECEA"}:STATUS_LOOK[l.status]??{fg:mobile.muted,bg:"#F2F4F7"};
       const chats=store.conversations.filter(c=>c.listingId===l.id).length;
       const strength=["active","draft","paused"].includes(l.status)?listingStrength(l):null;
       const facts:Array<[React.ComponentProps<typeof Icon>["name"],string]>=[["eye-outline",groupThousands(l.viewCount||0)],["heart-outline",String(l.favoriteCount||0)],["message-outline",String(chats)],["account-group-outline",`${l.partnerCount||0}/${max||"∞"}`]];
@@ -103,7 +105,7 @@ export function MobileMyListings() {
           <Text numberOfLines={2} style={{fontWeight:"700",fontSize:14,lineHeight:19,color:mobile.ink}}>{displayListingTitle(l.title)}</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             <Text style={{fontWeight:"800",fontSize:16,color:mobile.ink}}>{moneyIn(l.price,l.currency)}</Text>
-            <View style={{flexDirection:"row",alignItems:"center",gap:4,backgroundColor:look.bg,borderRadius:6,paddingHorizontal:7,paddingVertical:2}}><View style={{width:6,height:6,borderRadius:3,backgroundColor:look.fg}}/><Text style={{color:look.fg,fontSize:11,fontWeight:"800"}}>{listingStatusLabels[l.status]}</Text></View>
+            <View style={{flexDirection:"row",alignItems:"center",gap:4,backgroundColor:look.bg,borderRadius:6,paddingHorizontal:7,paddingVertical:2}}><View style={{width:6,height:6,borderRadius:3,backgroundColor:look.fg}}/><Text style={{color:look.fg,fontSize:11,fontWeight:"800"}}>{soldOut?"Tükendi":listingStatusLabels[l.status]}</Text></View>
           </View>
           <View style={{flexDirection:"row",gap:12}}>{facts.map(([icon,value])=><View key={icon} style={{flexDirection:"row",alignItems:"center",gap:3}}><Icon name={icon} size={13} color="#8B93A1"/><Text style={{color:mobile.muted,fontSize:12,fontWeight:"600"}}>{value}</Text></View>)}</View>
         </View>
