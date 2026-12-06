@@ -211,7 +211,7 @@ function AdminScreenInner() {
   const [reportServer, setReportServer] = useState<{ loaded: number; total: number; loading: boolean; failed: boolean }>({ loaded: 0, total: 0, loading: false, failed: false });
   const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
   const [reportQuery, setReportQuery] = useState("");
-  const [partFilter, setPartFilter] = useState<"all" | "pending" | "active" | "rejected" | "cancelled">("all");
+  const [partFilter, setPartFilter] = useState<"all" | "pending" | "active" | "timed" | "completed" | "rejected" | "cancelled">("all");
   const [partQuery, setPartQuery] = useState("");
   const [msgQuery, setMsgQuery] = useState("");
   // Uçuştaki aksiyonlar (anahtar → meşgul). Aynı aksiyon bitmeden tekrar tetiklenemez.
@@ -565,8 +565,10 @@ function AdminScreenInner() {
   const reportsPg = usePager(shownReports, PAGE_SIZE, `${reportFilter}|${rq}`);
   const pq = partQuery.trim().toLocaleLowerCase("tr-TR");
   const shownPartnerships = (adminPartnerships ?? [])
-    .filter((p) => (partFilter === "all" ? true : partFilter === "active" ? p.status === "active" || p.status === "approved" : p.status === partFilter))
-    .filter((p) => !pq || `${p.listingTitle ?? ""} ${p.ownerName ?? ""} ${p.partnerName ?? ""}`.toLocaleLowerCase("tr-TR").includes(pq));
+    .filter((p) => (partFilter === "all" ? true : partFilter === "active" ? p.status === "active" || p.status === "approved" : partFilter === "timed" ? p.status === "active" && !!p.endsAt : p.status === partFilter))
+    .filter((p) => !pq || `${p.listingTitle ?? ""} ${p.ownerName ?? ""} ${p.partnerName ?? ""}`.toLocaleLowerCase("tr-TR").includes(pq))
+    // Süreli filtresinde en yakın bitiş en üstte.
+    .sort((a, b) => (partFilter === "timed" ? (a.endsAt ?? "").localeCompare(b.endsAt ?? "") : 0));
   const partsPg = usePager(shownPartnerships, PAGE_SIZE, `${partFilter}|${pq}`);
   const shownSales = (commFilter === "all" ? sales : sales.filter((s) => s.status === commFilter)).slice().sort((a, b) => (a.status === "disputed" ? -1 : 0) - (b.status === "disputed" ? -1 : 0));
   const salesPg = usePager(shownSales, PAGE_SIZE, commFilter);
@@ -1043,6 +1045,8 @@ function AdminScreenInner() {
               { key: "all", label: "Tümü", count: (adminPartnerships ?? []).length },
               { key: "pending", label: "Bekleyen", count: (adminPartnerships ?? []).filter((p) => p.status === "pending").length },
               { key: "active", label: "Aktif", count: (adminPartnerships ?? []).filter((p) => p.status === "active" || p.status === "approved").length },
+              { key: "timed", label: "Süreli", count: (adminPartnerships ?? []).filter((p) => p.status === "active" && !!p.endsAt).length },
+              { key: "completed", label: "Tamamlanan", count: (adminPartnerships ?? []).filter((p) => p.status === "completed").length },
               { key: "rejected", label: "Reddedilen" },
               { key: "cancelled", label: "İptal" }
             ]} />
@@ -1061,7 +1065,10 @@ function AdminScreenInner() {
                     <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}>{p.ownerName ?? "—"}</Text>,
                     <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}>{p.partnerName ?? "—"}</Text>,
                     <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800" }}>{comm}</Text>,
-                    <View style={{ alignSelf: "flex-start", backgroundColor: tone.tint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: tone.color, fontSize: 10.5, fontWeight: "900" }}>{tone.label}</Text></View>,
+                    <View style={{ alignItems: "flex-start", gap: 3 }}>
+                      <View style={{ backgroundColor: tone.tint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: tone.color, fontSize: 10.5, fontWeight: "900" }}>{tone.label}</Text></View>
+                      {p.status === "active" && p.endsAt ? (() => { const left = Math.ceil((new Date(p.endsAt).getTime() - Date.now()) / 86_400_000); return <Text style={{ color: left <= 7 ? colors.goldInk : colors.muted, fontSize: 10.5, fontWeight: "800" }}>{left > 0 ? `${left} gün kaldı` : "Süresi doldu"}</Text>; })() : null}
+                    </View>,
                     <Text style={{ color: colors.muted, fontSize: 11.5, fontVariant: ["tabular-nums"], fontWeight: "600" }}>{p.createdAt.slice(0, 10)}</Text>,
                     p.status === "pending" ? (
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: isWideWeb ? "flex-end" : "flex-start" }}>

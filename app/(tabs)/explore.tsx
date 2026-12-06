@@ -1031,7 +1031,13 @@ function ExploreScreenLegacy() {
                 <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 22, fontWeight: "900" }}>{queryText ? (language === "en" ? `Results for “${queryText}”` : `“${queryText}” için sonuçlar`) : translateCopy("Öne çıkan ilanlar", language)}</Text>
                 <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600" }}>{queryText ? (language === "en" ? "Commissioned listings matching your search" : "Aramanla eşleşen komisyonlu ilanlar") : translateCopy("Sizin için seçilmiş en iyi ortaklık fırsatları", language)}</Text>
               </View>
-              <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "800" }}>{countLabel} {translateCopy("ilan bulundu", language)}</Text>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+                <PressLink href="/harita" accessibilityRole="link" accessibilityLabel={translateCopy("İlan haritası", language)} style={{ alignItems: "center", borderColor: colors.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 11, paddingVertical: 6 }}>
+                  <MaterialCommunityIcons name="map-marker-radius-outline" size={15} color={colors.primaryDark} />
+                  <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Haritada gör", language)}</Text>
+                </PressLink>
+                <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "800" }}>{countLabel} {translateCopy("ilan bulundu", language)}</Text>
+              </View>
             </View>
 
             {saveNote ? <Text testID="save-search-note" accessibilityRole="alert" style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "700" }}>{saveNote}</Text> : null}
@@ -1328,6 +1334,10 @@ function ExploreScreenLegacy() {
           </View>
           {/* Sayaç artık İLAN sayısı (eskiden "içerik" = medya sayısıydı ve gridde
               görünen ürün sayısıyla uyuşmuyordu). */}
+          {/* İl haritası: illere göre dağılım; bir ile dokununca bu sayfaya il filtresiyle döner. */}
+          <PressLink href="/harita" accessibilityRole="link" accessibilityLabel={translateCopy("İlan haritası", language)} style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, height: 32, justifyContent: "center", width: 32 }}>
+            <MaterialCommunityIcons name="map-marker-radius-outline" size={17} color={colors.primaryDark} />
+          </PressLink>
           <View style={{ alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 999, minWidth: 74, paddingHorizontal: 10, paddingVertical: 6 }}>
             <Text selectable numberOfLines={1} style={{ color: colors.primaryDark, fontSize: 12, fontWeight: "900" }}>
               {countLabel} {translateCopy("ilan", language)}

@@ -2016,6 +2016,7 @@ export type AdminPartnershipRow = {
   commissionValue: number | null;
   currency: string | null;
   createdAt: string;
+  endsAt?: string | null;
 };
 export async function fetchAdminPartnerships(): Promise<AdminPartnershipRow[]> {
   if (!supabase) return [];
