@@ -12,6 +12,7 @@ import { AuthRequired } from "@/components/auth-gate";
 import { PressLink } from "@/components/ui";
 import { WebFooter } from "@/components/web-landing";
 import { money } from "@/lib/format";
+import { isOpenSale } from "@/lib/commission-buckets";
 import { showToast } from "@/lib/toast";
 import { shareOrCopy } from "@/lib/share";
 import { haptic } from "@/lib/haptics";
@@ -41,7 +42,8 @@ function ProfileScreenInner() {
   const myPartnershipIds = new Set(myPartnerships.map((partnership) => partnership.id));
   const partnerSales = sales.filter((sale) => myPartnershipIds.has(sale.partnershipId));
   const paidCommission = partnerSales.filter((sale) => sale.status === "paid").reduce((sum, sale) => sum + sale.commissionAmount, 0);
-  const pendingCommission = partnerSales.filter((sale) => sale.status !== "paid").reduce((sum, sale) => sum + sale.commissionAmount, 0);
+  // Tek tanım (commission-buckets): iptal ve anlaşmazlıktaki satış "bekleyen" tutara girmez (Kazançlarım ile aynı).
+  const pendingCommission = partnerSales.filter(isOpenSale).reduce((sum, sale) => sum + sale.commissionAmount, 0);
   const unreadMessages = messages.filter((message) => message.receiverId === currentUser.id && !message.read);
   const unreadNotifications = notifications.filter((notification) => notification.userId === currentUser.id && !notification.read);
   const myConversations = conversations.filter((conversation) => conversation.participantIds.includes(currentUser.id));
@@ -67,7 +69,7 @@ function ProfileScreenInner() {
       { label: "Aktif ilan", value: String(activeListings.length), hint: myListings.length > activeListings.length ? `${myListings.length} toplam` : undefined, n: activeListings.length, href: "/(tabs)/seller" as Href },
       { label: "Aktif ortaklık", value: String(activePartnerships.length), hint: pendingPartnerships.length ? `${pendingPartnerships.length} bekliyor` : undefined, n: activePartnerships.length + pendingPartnerships.length, href: "/(tabs)/partner" as Href },
       { label: "Ödenen komisyon", value: money(paidCommission), hint: undefined, n: paidCommission, href: "/earnings" as Href },
-      { label: "Bekleyen komisyon", value: money(pendingCommission), hint: undefined, n: pendingCommission, href: "/earnings" as Href, warn: true }
+      { label: "Tahsil edilecek", value: money(pendingCommission), hint: undefined, n: pendingCommission, href: "/earnings" as Href, warn: true }
     ].filter((x) => x.n > 0);
     type Todo = { href: Href; icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; n: number };
     const todoAll: Todo[] = [

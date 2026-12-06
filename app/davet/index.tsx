@@ -32,7 +32,8 @@ export default function DavetEt() {
   const [code, setCode] = useState<string | null>(currentUser?.inviteCode ?? null);
 
   useEffect(() => {
-    if (!currentUser?.id) return;
+    // Oturum geri yüklenmeden currentUser.id "anon" olur → sunucuya geçersiz kimlikle sorgu gidiyordu (400).
+    if (!authReady || !isAuthenticated || !/^[0-9a-f-]{36}$/i.test(currentUser?.id ?? "")) return;
     let alive = true;
     void loadMyInvites().then((rows) => { if (alive) setInvites(rows); });
     if (currentUser.inviteCode) setCode(currentUser.inviteCode);
@@ -43,7 +44,7 @@ export default function DavetEt() {
       });
     }
     return () => { alive = false; };
-  }, [currentUser?.id, currentUser?.inviteCode]);
+  }, [authReady, isAuthenticated, currentUser?.id, currentUser?.inviteCode]);
 
   if (!mounted || !authReady) return <ScreenSkeleton />;
   if (!isAuthenticated || !currentUser?.id) {

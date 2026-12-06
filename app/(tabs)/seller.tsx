@@ -437,7 +437,7 @@ function SellerScreenInner() {
           { key: "offers", icon: "tag-outline", label: "yanıt bekleyen teklif", count: pendingOffers.length, go: () => setPanelTab("teklifler") },
           { key: "leads", icon: "account-clock-outline", label: "yeni müşteri talebi", count: newLeads.length, go: () => { setPanelTab("ilanlar"); setFilter("withLeads"); } },
           { key: "payments", icon: "cash-clock", label: "ödeme bekleyen komisyon", count: unpaidSales.length, go: () => { setPanelTab("ilanlar"); setFilter("payments"); } },
-          { key: "stock", icon: "package-variant", label: "az stoklu ilan", count: lowStockListings.length, go: () => { setPanelTab("ilanlar"); setFilter("lowStock"); } }
+          { key: "stock", icon: "package-variant", label: lowStockListings.every((l) => l.stockCount <= 0) ? "stoku biten ilan" : "az stoklu ilan", count: lowStockListings.length, go: () => { setPanelTab("ilanlar"); setFilter("lowStock"); } }
         ].filter((tk) => tk.count > 0);
         if (!tasks.length) return null;
         return (

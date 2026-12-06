@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@/components/icons";
+import { isOpenSale } from "@/lib/commission-buckets";
 import { ListingFunnelPanel } from "@/components/listing-funnel-panel";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -521,7 +522,7 @@ function AdminScreenInner() {
   const disputedSalesN = sales.filter((s) => s.status === "disputed").length;
   const buyerConfirmedN = sales.filter((s) => s.buyerConfirmedAt || s.buyerConfirmStatus === "confirmed").length;
   const buyerAwaitingN = sales.filter((s) => s.buyerConfirmToken && !s.buyerConfirmedAt && s.buyerConfirmStatus !== "confirmed" && s.buyerConfirmStatus !== "disputed").length;
-  const unpaidCommission = sales.filter((s) => s.status !== "paid" && s.status !== "cancelled").reduce((a, s) => a + s.commissionAmount, 0);
+  const unpaidCommission = sales.filter(isOpenSale).reduce((a, s) => a + s.commissionAmount, 0);
   const pendingCat = categorySuggestions.filter((s) => s.status === "pending").length;
   const pendingLoc = locationSuggestions.filter((s) => s.status === "pending").length;
   // Sunucu-gerçek toplamlar (overview; istemci ≤1000/≤500 cap'inden DEĞİL) — başlıklarda gösterilir.
