@@ -37,6 +37,7 @@ const partnerGroup: MenuGroup = {
   // düşüyordu; "Teklif gönder"/"Davet et kazan" var olmayan özellik vaat ediyordu).
   children: [
     { label: "Ortak satış ilanları", href: "/(tabs)/explore" },
+    { label: "İlan haritası (illere göre)", href: "/harita" as unknown as Href },
     { label: "Fırsatları keşfet", href: { pathname: "/(tabs)/partner", params: { tab: "all" } } as unknown as Href },
     { label: "Ortaklık taleplerim", href: { pathname: "/(tabs)/partner", params: { tab: "pending" } } as unknown as Href },
     { label: "Aktif ortaklıklarım", href: { pathname: "/(tabs)/partner", params: { tab: "active" } } as unknown as Href },
