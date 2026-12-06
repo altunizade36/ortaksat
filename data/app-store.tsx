@@ -276,6 +276,8 @@ function translateAuthError(msg?: string | null): string | undefined {
   if (m.includes("email not confirmed")) return "E-posta adresin henüz doğrulanmadı. Gelen kutundaki 6 haneli kodu gir.";
   if (m.includes("already registered") || m.includes("already been registered")) return "Bu e-posta ile zaten bir hesap var. Giriş yapabilirsin.";
   if (m.includes("password should be at least") || m.includes("password is too short")) return "Şifre çok kısa — en az 8 karakter olmalı.";
+  // Sızdırılmış şifre koruması (HaveIBeenPwned): "Password is known to be weak and easy to guess…"
+  if (m.includes("known to be weak") || m.includes("easy to guess") || m.includes("pwned")) return "Bu şifre daha önce veri sızıntılarında görülmüş. Güvenliğin için farklı bir şifre seç.";
   if (m.includes("weak password") || m.includes("password should contain")) return "Şifre yeterince güçlü değil (büyük/küçük harf, rakam, özel karakter).";
   if (m.includes("unable to validate email") || m.includes("invalid format") || m.includes("email address") && m.includes("invalid")) return "Geçerli bir e-posta adresi gir.";
   if (m.includes("for security purposes") || m.includes("rate limit") || m.includes("too many requests")) return "Çok sık denendi. Lütfen biraz sonra tekrar dene.";

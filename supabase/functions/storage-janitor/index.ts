@@ -39,6 +39,15 @@ async function headBytes(bucket: string, name: string): Promise<Uint8Array | nul
   }
 }
 
+// Sabit sürede karşılaştırma (zamanlama ile gizli anahtar tahmini yapılamaz) — trust-maintenance ile aynı.
+async function equalSecret(a: string, b: string) {
+  const hashes = await Promise.all([a, b].map((s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+  const x = new Uint8Array(hashes[0]), y = new Uint8Array(hashes[1]);
+  let mismatch = 0;
+  for (let i = 0; i < x.length; i++) mismatch |= x[i] ^ y[i];
+  return mismatch === 0;
+}
+
 Deno.serve(async (req) => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -46,7 +55,8 @@ Deno.serve(async (req) => {
   const admin = createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   // Yetki: cron sırrı ya da etkin yönetici.
-  let allowed = !!SECRET && req.headers.get("x-janitor-secret") === SECRET;
+  const given = req.headers.get("x-janitor-secret") ?? "";
+  let allowed = !!SECRET && !!given && given.length <= 256 && await equalSecret(given, SECRET);
   if (!allowed) {
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer /i, "");
     if (jwt && jwt.length < 4096 && jwt !== KEY) {

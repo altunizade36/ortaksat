@@ -180,6 +180,15 @@ async function syncFeed(admin: SupabaseClient, feed: Feed) {
   }
 }
 
+// Sabit sürede karşılaştırma (zamanlama ile gizli anahtar tahmini yapılamaz) — trust-maintenance ile aynı.
+async function equalSecret(a: string, b: string) {
+  const hashes = await Promise.all([a, b].map((s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+  const x = new Uint8Array(hashes[0]), y = new Uint8Array(hashes[1]);
+  let mismatch = 0;
+  for (let i = 0; i < x.length; i++) mismatch |= x[i] ^ y[i];
+  return mismatch === 0;
+}
+
 Deno.serve(async (request) => {
   const headers = { ...corsHeaders(request), "Content-Type": "application/json" };
   const reply = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers });
@@ -192,7 +201,7 @@ Deno.serve(async (request) => {
 
   // 1) Zamanlayıcı: süre bütçesi dolana kadar vakti gelen bağlantılar (kalanlar bir sonraki tura).
   const given = request.headers.get("x-feed-secret") ?? "";
-  if (secret && given && given.length === secret.length && given === secret) {
+  if (secret && given && given.length <= 256 && await equalSecret(given, secret)) {
     const begun = Date.now();
     const { data, error } = await admin.from("listing_feeds").select(FEED_COLUMNS)
       .eq("enabled", true).lte("next_run_at", new Date().toISOString()).order("next_run_at").limit(20);

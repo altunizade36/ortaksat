@@ -14,7 +14,10 @@ const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "applic
 
 async function isGoogleDefault(url: string): Promise<boolean | null> {
   try {
-    const r = await fetch(url.split("=")[0] + "=s256-c", { signal: AbortSignal.timeout(8000) });
+    // Yalnız Google'ın resim sunucusu: adresin herhangi bir yerinde "googleusercontent.com" geçmesi yetmez.
+    const target = new URL(url.split("=")[0] + "=s256-c");
+    if (target.protocol !== "https:" || !(target.hostname === "googleusercontent.com" || target.hostname.endsWith(".googleusercontent.com"))) return null;
+    const r = await fetch(target, { signal: AbortSignal.timeout(8000), redirect: "error" });
     if (!r.ok) return null;
     const bytes = (await r.arrayBuffer()).byteLength;
     const png = (r.headers.get("content-type") ?? "").includes("png");

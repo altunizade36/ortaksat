@@ -19,8 +19,26 @@ function isPrivateHost(host: string): boolean {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
   }
-  if (h.includes(":")) return h === "::1" || h === "::" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80") || h.startsWith("::ffff:");
+  if (h.includes(":")) {
+    // "::" ile başlayan her biçim (::1, ::ffff:7f00:1, IPv4-uyumlu ::7f00:1) genel internet adresi değildir.
+    return h.startsWith("::") || h.startsWith("fc") || h.startsWith("fd") || /^fe[89ab]/.test(h) || h.startsWith("ff") || h.startsWith("64:ff9b:") || h.startsWith("2001:db8:");
+  }
   return false;
+}
+
+/** Ad DNS'te özel/yerel bir adrese çözülüyor mu? ("127.0.0.1.nip.io" gibi adlar yalnız ada bakan denetimi aşıyordu.)
+ *  Her yönlendirme adımında yeniden sorulur. Çözümleme API'si yoksa ya da ad bulunamazsa fetch zaten başarısız olur. */
+async function resolvesToPrivate(host: string): Promise<boolean> {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (/^[\d.]+$/.test(h) || h.includes(":")) return false; // IP yazılmış → isPrivateHost zaten baktı
+  const resolve = (globalThis as { Deno?: { resolveDns?: (n: string, t: "A" | "AAAA") => Promise<string[]> } }).Deno?.resolveDns;
+  if (!resolve) return false;
+  const results = await Promise.all((["A", "AAAA"] as const).map((t) => resolve(h, t).catch(() => [] as string[])));
+  return results.flat().some((ip) => isPrivateHost(ip));
+}
+
+async function assertPublicTarget(url: URL): Promise<void> {
+  if (await resolvesToPrivate(url.hostname)) throw new FeedError("Bu adrese erişilemez. İnternetten açılabilen bir XML bağlantısı gir.");
 }
 
 export function validateFeedUrl(raw: string): URL {
@@ -50,6 +68,7 @@ export async function fetchFeedText(raw: string): Promise<{ text: string; finalU
   try {
     let response: Response | null = null;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      await assertPublicTarget(url);
       response = await fetch(url, {
         redirect: "manual",
         signal: controller.signal,
