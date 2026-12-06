@@ -696,7 +696,11 @@ function ExploreScreenLegacy() {
   // setParams mevcut param'larla birleşir (q/province/district korunur); undefined =
   // param'ı kaldır. Bağımlılık yalnızca filtre state'i → setParams'ın yol açtığı
   // yeniden-render effect'i TEKRAR tetiklemez (döngü olmaz; başlangıç state param'dan gelir).
+  // İlk çizimde ATLANIR: başlangıç state'i zaten adresten okunuyor; açılışta setParams gezinme hazır
+  // olmadan çağrılıp "navigation object hasn't been initialized" hatası veriyordu.
+  const urlSyncReady = useRef(false);
   useEffect(() => {
+    if (!urlSyncReady.current) { urlSyncReady.current = true; return; }
     router.setParams({
       price: priceRange || undefined,
       comm: minCommission > 0 ? String(minCommission) : undefined,
