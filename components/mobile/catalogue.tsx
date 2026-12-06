@@ -34,7 +34,9 @@ import { CategorySearchPanel } from "@/components/category-search-panel";
 
 const sorting = ["Önerilen", "En yeni", "Fiyat: düşükten yükseğe", "Fiyat: yüksekten düşüğe", "En yüksek komisyon"];
 export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbed?: boolean }) {
-  const params = useLocalSearchParams<{ q?: string; filters?: string; saved?:string; from?: string }>();
+  const params = useLocalSearchParams<{ q?: string; filters?: string; saved?:string; from?: string; province?: string }>();
+  // İl haritasından gelen ?province=<slug> (web ile aynı adres) → il filtresi baştan uygulanır.
+  const withProvince = (fl: Filters): Filters => { const id = provinces.find((p) => p.slug === params.province)?.id; return id ? { ...fl, loc: { provinceId: id } } : fl; };
   const saved=useSavedSearches();
   const [searchDraft, setSearchDraft] = useState(typeof params.q === "string" ? params.q : "");
   useEffect(() => { setSearchDraft(typeof params.q === "string" ? params.q : ""); }, [params.q]);
@@ -47,7 +49,7 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteError, setRemoteError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [f, setF] = useState<Filters>(()=>restored.filters);
+  const [f, setF] = useState<Filters>(()=>withProvince(restored.filters));
   const [filterOpen, setFilterOpen] = useState(params.filters === "1");
   // `filters=1` (Ana Sayfa / Keşfet filtre düğmesi) paneli bir kez açar; panel kapanınca parametre
   // temizlenir. Eskiden parametre rotada kalıyor + liste her ölçüt değişiminde yeniden mount oluyordu →
@@ -58,9 +60,10 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
   // rather than relying exclusively on component state retained by native stacks.
   useEffect(() => {
     const restoredEntry = restoreMobileSearch(params.saved);
-    setF(restoredEntry.filters);
+    setF(withProvince(restoredEntry.filters));
     setSort(sorting[["recommended", "newest", "priceAsc", "priceDesc", "commission"].indexOf(restoredEntry.sort)] || sorting[0]);
-  }, [slug, params.saved]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, params.saved, params.province]);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [limit, setLimit] = useState(24);
   const savedCategory=restored.category;
@@ -149,7 +152,7 @@ export function MobileCatalogue({ slug, tabbed = false }: { slug?: string; tabbe
   }
   function saveCriteria(filters: Filters, nextSort = sort) {
     setF(filters); setSort(nextSort);
-    router.setParams({ ...filterParamReset(), saved: JSON.stringify({ mobile: filters, cat: node?.slug, sort: ["recommended", "newest", "priceAsc", "priceDesc", "commission"][sorting.indexOf(nextSort)] || "recommended" }) });
+    router.setParams({ ...filterParamReset(), ...(params.province ? { province: undefined, ...(tabbed ? { view: "list" } : {}) } : {}), saved: JSON.stringify({ mobile: filters, cat: node?.slug, sort: ["recommended", "newest", "priceAsc", "priceDesc", "commission"][sorting.indexOf(nextSort)] || "recommended" }) });
   }
   function search(value = searchDraft) {
     Keyboard.dismiss();

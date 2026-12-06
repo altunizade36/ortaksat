@@ -111,11 +111,11 @@ export default function ExploreScreen() {
   return isMobileApp ? <MobileExplore /> : <ExploreScreenLegacy />;
 }
 function MobileExplore() {
-  const params = useLocalSearchParams<{q?:string;filters?:string;view?:string}>();
+  const params = useLocalSearchParams<{q?:string;filters?:string;view?:string;province?:string}>();
   // `key` YOK: liste her ölçüt değişiminde (router.setParams → saved/q) yeniden mount oluyor, kaydırma
   // sıfırlanıyor ve `filters=1` rotada kaldığı için filtre paneli her seferinde yeniden açılıyordu.
   // MobileCatalogue q / saved / filters parametrelerini kendi effect'leriyle izler.
-  return params.q || params.filters === "1" || params.view === "list" ? <MobileCatalogue tabbed /> : <MobileDiscovery />;
+  return params.q || params.filters === "1" || params.view === "list" || params.province ? <MobileCatalogue tabbed /> : <MobileDiscovery />;
 }
 
 function ExploreScreenLegacy() {
