@@ -1,6 +1,6 @@
 # Uygulama güncellemesi 1.0.3 — yayın paketi (TOPLU)
 
-Durum (2026-12-06): HAZIR, GÖNDERİLMEDİ — kullanıcı "yayınla" deyince gider.
+Durum (2026-12-06): iOS GÖNDERİLDİ — kullanıcı "App Store'a gönder" dedi. EAS derlemesi a981b12e-6bae-4553-bbb0-decddf5c6c69 (iOS derleme 15, commit 1742b4747), ASC'de 1.0.3 kaydı açıldı (tr + en-GB Yenilikler), onaylanınca kendiliğinden yayımlanır. Android 1.0.3 henüz gönderilmedi (kullanıcı yalnız App Store dedi).
 Mağazadaki son sürümler: iOS 1.0.2 (READY_FOR_SALE), Android 1.0.2 / vc6 `alpha` (üretim kanalı boş).
 Önceki deneme derlemeleri (iOS 14 TestFlight, Android vc7 internal) ESKİ koddur (commit 3653418d4), mağazaya gönderilmez.
 `app.json → expo.version` zaten `1.0.3`; derleme numaraları EAS'ta otomatik artar.
