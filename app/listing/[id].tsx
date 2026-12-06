@@ -39,7 +39,7 @@ import { ImageWatermark } from "@/components/image-watermark";
 import { SafeRemoteImage } from "@/components/safe-remote-image";
 import { EmptyState, PressLink, PrimaryButton } from "@/components/ui";
 import { OptionSheet } from "@/components/option-sheet";
-import { ClampedText, CommissionSummary, DefinitionGrid, DetailMetaLine, DetailNotice, DetailSection, DetailSkeleton, FeatureChips, GalleryCounter, GalleryNavButtons, GalleryOverlayButton, ListingVideo, LocationRow, SafetyTips, SellerSummary, VideoBadge, VideoThumb, buildSummaryRows, detail, detailPriceFontSize, galleryHeightFor, isVideoUri, partnershipModeLabel, splitListingMedia } from "@/components/listing-detail/shared";
+import { ClampedText, CommissionSummary, DefinitionGrid, DetailMetaLine, DetailNotice, DetailSection, DetailSkeleton, FeatureChips, GalleryCounter, distinctPitch, GalleryNavButtons, GalleryOverlayButton, ListingVideo, LocationRow, SafetyTips, SellerSummary, VideoBadge, VideoThumb, buildSummaryRows, detail, detailPriceFontSize, galleryHeightFor, isVideoUri, partnershipModeLabel, splitListingMedia } from "@/components/listing-detail/shared";
 import { ErrorScreen } from "@/components/error-boundary";
 import { commissionAmount, commissionText, listingInviteCode, moneyIn, partnerInviteUrl, productUrl, shareUrl, trPhoneIntl } from "@/lib/format";
 import { categoryConversion } from "@/lib/conversion";
@@ -1015,7 +1015,7 @@ export default function ListingDetailScreen() {
 
       <DetailSection title="Açıklama" icon="text-box-outline" testID="listing-section-description">
         <ClampedText key={currentListing.id} text={currentListing.description} />
-        {currentListing.salesPitch.slice(0, 4).map((line) => (
+        {distinctPitch(currentListing.salesPitch, summary.rows, currentListing.description).slice(0, 4).map((line) => (
           <Bullet key={line} icon="check-circle-outline" text={line} />
         ))}
       </DetailSection>

@@ -106,6 +106,21 @@ export function buildSummaryRows(listing: Listing, language: AppLanguage): { row
   return { rows: [...rows, ...base], chips };
 }
 
+/** Açıklama altındaki öne çıkanlar: Özet'te zaten yazan "Etiket: değer" satırını ya da açıklamada geçen cümleyi
+ *  tekrar etmez (otomatik doldurma "Hizmet tipi: Uzaktan" gibi satırlar üretiyordu → aynı bilgi iki kez). */
+export function distinctPitch(pitch: string[], rows: SummaryRow[], description: string): string[] {
+  const norm = (v: string) => v.toLowerCase().replace(/\s+/g, " ").trim();
+  const shown = new Set(rows.map((r) => norm(`${r.label}: ${r.value}`)));
+  const desc = norm(description ?? "");
+  const seen = new Set<string>();
+  return pitch.filter((line) => {
+    const n = norm(line);
+    if (!n || seen.has(n) || shown.has(n) || (n.length > 12 && desc.includes(n))) return false;
+    seen.add(n);
+    return true;
+  });
+}
+
 // ---- Yapı taşları ------------------------------------------------------------
 
 /** Bölüm kartı: tek stil (yüzey + ince kenarlık), tek başlık ölçüsü. İçine KART konmaz. */
