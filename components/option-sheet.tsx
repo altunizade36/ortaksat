@@ -67,16 +67,18 @@ export function OptionSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       {/* Arka plana dokununca kapanır */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={translateCopy("Kapat", language)}
-        onPress={close}
-        style={{ backgroundColor: "rgba(15,23,42,0.45)", flex: 1, justifyContent: "flex-end", paddingBottom: keyboardInset }}
-      >
+      {/* Arka plan düğmesi sayfanın KARDEŞİ (eskiden sayfayı sarıyordu → web'de button içinde button uyarısı). */}
+      <View style={{ backgroundColor: "rgba(15,23,42,0.45)", flex: 1, justifyContent: "flex-end", paddingBottom: keyboardInset }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={translateCopy("Kapat", language)}
+          onPress={close}
+          style={{ bottom: 0, left: 0, position: "absolute", right: 0, top: 0 }}
+        />
         {/* İçeriğe dokunma kapatmasın */}
         {/* Native tablette sayfa kenardan kenara uzamasın: 560 dp ile sınırlı, ortalı. Telefonda (<560 dp)
             ve web'de görünüm AYNI (web'de sınır uygulanmaz). */}
-        <Pressable onPress={() => {}} style={{ alignSelf: "center", backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "78%", maxWidth: Platform.OS === "web" ? undefined : 560, paddingBottom: 22, width: "100%" }}>
+        <View style={{ alignSelf: "center", backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "78%", maxWidth: Platform.OS === "web" ? undefined : 560, paddingBottom: 22, width: "100%" }}>
           <View style={{ alignItems: "center", paddingTop: 10 }}>
             <View style={{ backgroundColor: colors.line, borderRadius: 999, height: 4, width: 46 }} />
           </View>
@@ -150,8 +152,8 @@ export function OptionSheet({
               );
             })}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
