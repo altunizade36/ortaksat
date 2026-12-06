@@ -774,7 +774,7 @@ function AdminScreenInner() {
           </Panel>
         ) : null}
         {section === "users" ? (
-          <Panel title="Kullanıcılar" sub={`${analytics ? `${fmtN(analytics.total_users)} toplam kayıtlı (sunucu) · ` : overview ? `${fmtN(overview.users_total)} toplam kayıtlı (sunucu) · ` : ""}${shownUsers.length} yüklü${deletedUserCount ? ` · ${deletedUserCount} silinmiş (gizli)` : ""}${canManageUsers ? " · rol, durum, doğrulama" : ""}`}>
+          <Panel title="Kullanıcılar" sub={`${analytics ? `${fmtN(analytics.total_users)} üye (silinmişler hariç) · ` : overview ? `${fmtN(overview.users_total)} üye (silinmişler hariç) · ` : ""}${shownUsers.length} yüklü${deletedUserCount ? ` · ${deletedUserCount} silinmiş (gizli)` : ""}${canManageUsers ? " · rol, durum, doğrulama" : ""}`}>
             <AdminSearch value={userQuery} onChange={setUserQuery} placeholder="İsim, e-posta, rol veya durum ara…" />
             <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between" }}>
               <FilterChips value={userFilter} onChange={setUserFilter} options={[
@@ -1399,7 +1399,7 @@ function AdminScreenInner() {
         {section === "stats" ? (
           <View style={{ gap: 16 }}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
-              <Stat icon="account-group" tint={colors.primarySoft} color={colors.primary} value={fmtN(analytics?.total_users ?? users.length)} title="Kullanıcı" />
+              <Stat icon="account-group" tint={colors.primarySoft} color={colors.primary} value={fmtN(analytics?.total_users ?? liveUsers.length)} title="Kullanıcı" />
               <Stat icon="file-document" tint={colors.primarySoft} color={colors.primary} value={fmtN(analytics?.listings_active ?? activeListings.length)} title="Aktif ilan" />
               <Stat icon="handshake" tint={colors.primarySoft} color={colors.primary} value={fmtN(analytics?.partnerships_total ?? partnerships.length)} title="Ortaklık" />
               <Stat icon="cart-check" tint={colors.primarySoft} color={colors.primary} value={fmtN(analytics?.commissions_total ?? sales.length)} title="Komisyon kaydı" />
@@ -1440,7 +1440,7 @@ function AdminScreenInner() {
               aslında en fazla 1000 kişiye ulaşıyordu. Artık sunucu RPC'si TÜM
               profillere yazar ve ULAŞAN GERÇEK SAYIYI döndürür. */}
           {canManageUsers ? (
-            <Panel title="Duyuru Gönder" sub={overview ? `${Math.max(0, overview.users_total - 1)} kullanıcıya (askıya alınanlar hariç) — sunucu taraflı, sınırsız` : "Tüm kayıtlı kullanıcılara bildirim gönder"}>
+            <Panel title="Duyuru Gönder" sub={overview ? `${Math.max(0, (overview.users_active ?? overview.users_total) - 1)} aktif kullanıcıya (askıda ve silinmiş hesaplar hariç) — sunucu taraflı` : "Tüm kayıtlı kullanıcılara bildirim gönder"}>
               <View style={{ gap: 10 }}>
                 <TextInput value={bcTitle} onChangeText={setBcTitle} placeholder="Başlık (ör. Yeni özellik!)" placeholderTextColor={colors.muted} style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, color: colors.ink, fontSize: 16, minHeight: 42, paddingHorizontal: 12 }} />
                 <TextInput value={bcBody} onChangeText={setBcBody} placeholder="Mesaj metni" placeholderTextColor={colors.muted} multiline style={{ backgroundColor: colors.surfaceAlt, borderColor: colors.line, borderRadius: 10, borderWidth: 1, color: colors.ink, fontSize: 16, minHeight: 64, paddingHorizontal: 12, paddingVertical: 10 }} />
@@ -1448,7 +1448,7 @@ function AdminScreenInner() {
                 <Pressable
                   disabled={!bcTitle.trim() || !bcBody.trim() || bcSending}
                   onPress={() => confirmAction(
-                    `Duyuru ${overview ? Math.max(0, overview.users_total - 1) : "tüm"} kullanıcıya gönderilsin mi? Bu işlem geri alınamaz.`,
+                    `Duyuru ${overview ? Math.max(0, (overview.users_active ?? overview.users_total) - 1) : "tüm"} aktif kullanıcıya gönderilsin mi? Bu işlem geri alınamaz.`,
                     () => {
                       setBcSending(true);
                       setBcResult(null);

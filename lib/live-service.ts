@@ -1956,6 +1956,8 @@ export type AdminOverview = {
   listings: Record<string, number> | null;
   listings_total: number;
   users_total: number;
+  /** Duyuru alıcıları: yalnız aktif (askıda/silinmiş hariç) hesaplar. */
+  users_active?: number;
   users_by_role: Record<string, number> | null;
   users_suspended: number;
   partnerships: Record<string, number> | null;

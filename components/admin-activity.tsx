@@ -15,6 +15,8 @@ type StatusAmount = { status: string; n: number; amount: number };
 type EarnerPoint = { name: string; amount: number; n: number };
 export type AdminAnalytics = {
   total_users: number;
+  deleted_users?: number;
+  suspended_users?: number;
   confirmed_users: number;
   live_now: number;
   active_today: number;
@@ -455,7 +457,7 @@ export function AdminActivity({ onData, onOverview, onMsgStats, onNavigate, ts }
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <KpiTile label="Şu an aktif" value={fmt(data.live_now)} live icon="access-point" sub="son 5 dakika · kim olduğunu gör" onPress={go("users")} />
         <KpiTile label="Bugün aktif" value={fmt(data.active_today)} icon="account-clock-outline" spark={sp((d) => d.active)} sub={yesterday ? `dün ${fmt(yesterday.active)}` : undefined} onPress={go("users")} />
-        <KpiTile label="Toplam kullanıcı" value={fmt(data.total_users)} icon="account-group" spark={sp((d) => d.signups)} delta={cmp((d) => d.signups)} deltaLabel={`yeni kayıt · ${WEEK}`} sub={`+${fmt(data.new_7d)} son 7 gün · bugün +${fmt(data.new_today)}`} onPress={go("users")} />
+        <KpiTile label="Üye" value={fmt(data.total_users)} icon="account-group" spark={sp((d) => d.signups)} delta={cmp((d) => d.signups)} deltaLabel={`yeni kayıt · ${WEEK}`} sub={`+${fmt(data.new_7d)} son 7 gün · bugün +${fmt(data.new_today)}${data.deleted_users ? ` · ${fmt(data.deleted_users)} silinmiş hariç` : ""}`} onPress={go("users")} />
         <KpiTile label="Aktif ilan" value={fmt(data.listings_active)} icon="storefront-outline" sub={`${fmt(data.listings_total)} toplam`} onPress={go("listings")} />
         <KpiTile label="Yeni ilan (7 gün)" value={fmt(data.listings_new_7d)} icon="file-plus-outline" spark={sp((d) => d.listings)} delta={cmp((d) => d.listings)} deltaLabel={WEEK} sub={`bugün +${fmt(today?.listings ?? 0)}`} onPress={go("listings")} />
         <KpiTile label="Mesaj (24 saat)" value={msgStats ? fmt(msgStats.messages_24h) : t ? fmt(t.messages_24h) : null} icon="message-text-outline" delta={t ? deltaOf(t.messages_24h, t.messages_prev_24h) : undefined} deltaLabel="son 24 saat ↔ önceki 24 saat" sub={msgStats ? `${fmt(msgStats.messages)} toplam · ${fmt(msgStats.conversations)} görüşme` : undefined} onPress={go("messages")} />
