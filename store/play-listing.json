@@ -1,0 +1,25 @@
+{
+  "_not": "Google Play mağaza sayfası metinleri. Kaynak: docs/release/store-listing.md. Sınırlar: baslik 30, kisa 80, tam 4000 karakter.",
+  "varsayilanDil": "tr-TR",
+  "iletisim": {
+    "eposta": "destek@ortaksat.com",
+    "site": "https://www.ortaksat.com"
+  },
+  "diller": {
+    "tr-TR": {
+      "baslik": "OrtakSat — Ortak Satış & İlan",
+      "kisa": "Ürününü ortak satışa aç; ortaklar paylaşsın, satışta komisyon kazan.",
+      "tam": "OrtakSat, ürününü ortak satışa açtığın bir ilan ve eşleşme platformudur. Satıcı ürününü listeler ve komisyon oranını belirler; ortaklar (influencer'lar, satış yapabilen herkes) ürünün referans linkini kendi kitlesiyle paylaşır. Satış gerçekleşince komisyonu ortak kazanır — herkes kazanır.\n\nNASIL ÇALIŞIR?\n• Satıcıysan: Ücretsiz ilan ver, komisyonunu belirle. Ortaklar senin için satsın.\n• Ortaksan: Beğendiğin ürüne ortak ol, özel linkini paylaş, satışta komisyon kazan. Sermaye ve stok gerekmez.\n• Alıcıysan: Emlak, vasıta, elektronik, ev & yaşam, moda ve daha fazlasını keşfet.\n\nÖNE ÇIKANLAR\n• Kategoriye özel ilan formu, kolay adımlar\n• Görsel keşfet akışı — ürünleri tam ekran tara\n• Anlık teklif ve karşı teklif sistemi\n• Alıcı, satıcı ve ortak arasında güvenli mesajlaşma\n• Şeffaf komisyon takibi ve kazanç paneli\n• Doğrulanmış satıcılar ve güven puanı\n\nÖNEMLİ\nOrtakSat aracı bir ilan ve iletişim platformudur; ödeme almaz, para tutmaz, komisyon kesmez, kargo yapmaz. Ödeme ve teslimat taraflar arasında gerçekleşir.\n\nGizlilik politikası: https://www.ortaksat.com/gizlilik-politikasi\nKullanım şartları: https://www.ortaksat.com/kullanim-sartlari\nHesap silme: https://www.ortaksat.com/hesap-silme"
+    },
+    "en-US": {
+      "baslik": "OrtakSat: Affiliate Market",
+      "kisa": "Open your product to affiliates; they share it, you both earn on sales.",
+      "tam": "OrtakSat is a marketplace where you open your product to affiliate selling. Sellers list a product and set a commission rate; affiliates (influencers, or anyone who can sell) share the product's referral link with their audience. When a sale happens, the affiliate earns the commission — everyone wins.\n\nHOW IT WORKS\n• Seller: List for free, set your commission. Let affiliates sell for you.\n• Affiliate: Partner with a product you like, share your unique link, earn commission on sales. No capital or stock needed.\n• Buyer: Discover real estate, vehicles, electronics, home & living, fashion and more.\n\nHIGHLIGHTS\n• Category-specific listing form, easy steps\n• Visual discovery feed — browse products full-screen\n• Instant offer & counter-offer system\n• Secure messaging between buyer, seller and affiliate\n• Transparent commission tracking and earnings dashboard\n• Verified sellers and trust score\n\nNOTE\nOrtakSat is an intermediary listing and communication platform; it does not take payments, hold money, deduct commission, or ship. Payment and delivery happen directly between the parties.\n\nPrivacy policy: https://www.ortaksat.com/gizlilik-politikasi\nTerms: https://www.ortaksat.com/kullanim-sartlari\nAccount deletion: https://www.ortaksat.com/hesap-silme"
+    }
+  },
+  "gorseller": {
+    "icon": "store/graphics/play-simge-512.png",
+    "featureGraphic": "store/graphics/play-one-cikan-gorsel-1024x500.png",
+    "phoneScreenshots": "store/screenshots/play-telefon"
+  }
+}

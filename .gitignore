@@ -67,3 +67,7 @@ dist-check-*/
 
 # Apple anahtar dosyaları (asla depoya girmez)
 *.p8
+
+# Python önbelleği
+__pycache__/
+*.pyc
