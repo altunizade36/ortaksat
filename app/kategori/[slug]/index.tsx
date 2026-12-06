@@ -33,6 +33,7 @@ import type { Listing, User } from "@/lib/types";
 import { useStore } from "@/lib/use-store";
 import { CATALOGUE_TOTAL_CAP, catalogueCountLabel, useCatalogueFill, useServerCatalogue } from "@/lib/web-catalogue";
 import { CategorySearchPanel } from "@/components/category-search-panel";
+import { CategoryFollowButton } from "@/components/category-follow-button";
 
 function descendantLabels(node: CategoryNode): string[] {
   const out = [node.label];
@@ -479,6 +480,7 @@ function CategoryLandingScreenLegacy() {
           <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
             <Text accessibilityRole="header" {...({ role: "heading", "aria-level": 1 } as Record<string, unknown>)} style={{ color: colors.ink, fontSize: isWideWeb ? 24 : 20, lineHeight: isWideWeb ? 32 : 26, fontWeight: "800" }}>{intentPrefix}{needsCtx ? (modifierFirst ? `${translateCopy(node.label, language)} ${translateCopy(parentLabel, language)}` : `${translateCopy(parentLabel, language)} ${translateCopy(node.label, language)}`) : translateCopy(node.label, language)} ilanları</Text>
             <Text style={{ color: colors.muted, fontSize: 13.5, fontWeight: "600" }}>{countLabel} ortak satış ilanı · komisyonlu ürünleri keşfet</Text>
+            {trail ? <View style={{ marginTop: 6 }}><CategoryFollowButton path={trail.map((n) => n.key)} label={node.label} /></View> : null}
           </View>
         </View>
 
