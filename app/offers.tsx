@@ -15,6 +15,7 @@ import { EmptyState, PressLink } from "@/components/ui";
 import { PanelLabel, SmallButton } from "@/components/panel-kit";
 import { Image } from "expo-image";
 import { moneyIn } from "@/lib/format";
+import { OfferHistory } from "@/components/offer-history";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { useMounted } from "@/lib/layout";
 import { shortDate } from "@/lib/locale";
@@ -116,6 +117,7 @@ function OffersInner() {
           </View>
         </Pressable>
         {o.note ? <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12.5, fontStyle: "italic", lineHeight: 18, paddingLeft: 64 }}>“{o.note}”</Text> : null}
+        <OfferHistory listingId={o.listingId} buyerId={o.buyerId} currency={l?.currency} viewer="buyer" indent={64} />
         {hasActions ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingLeft: 64 }}>
             {o.status === "countered" ? <SmallButton primary icon="check" label="Karşı teklifi kabul et" onPress={busy ? () => undefined : confirmAccept} /> : null}

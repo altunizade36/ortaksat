@@ -1,3 +1,4 @@
+import { OfferHistory } from "@/components/offer-history";
 import { displayListingTitle } from "@/lib/listing-title";
 import { HorizontalScroll } from "@/components/horizontal-scroll";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -80,7 +81,7 @@ function Offers() {
           </View>
         </View>
       </Pressable>
-      {!!o.note&&<Text style={{fontSize:12.5,color:mobile.muted,marginLeft:69,fontStyle:"italic"}}>“{o.note}”</Text>}
+      {!!o.note&&<Text style={{fontSize:12.5,color:mobile.muted,marginLeft:69,fontStyle:"italic"}}>“{o.note}”</Text>}<OfferHistory listingId={o.listingId} buyerId={o.buyerId} currency={l?.currency} viewer={incoming?"seller":"buyer"} indent={69}/>
       {counterId===o.id&&o.status==="pending"?<View style={{gap:8,marginLeft:69}}><MobileField label="Karşı teklif tutarı" numeric value={counter} onChange={setCounter}/><View style={{flexDirection:"row",gap:8}}><Small primary label="Gönder" onPress={()=>void act(o,"countered")} disabled={busy}/><Small label="Vazgeç" onPress={()=>setCounterId(null)} disabled={busy}/></View></View>:
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,justifyContent:"flex-end"}}>
         {incoming&&o.status==="pending"&&<><Small primary icon="check" label="Kabul et" disabled={busy} onPress={()=>Alert.alert("Teklifi kabul et","Alıcının teklifini kabul etmek istiyor musun?",[{text:"Vazgeç",style:"cancel"},{text:"Kabul et",onPress:()=>void act(o,"accepted")}])}/><Small label="Karşı teklif" disabled={busy} onPress={()=>{setCounterId(o.id);setCounter("");}}/><Small danger label="Reddet" disabled={busy} onPress={()=>void act(o,"rejected")}/></>}

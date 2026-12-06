@@ -1,4 +1,5 @@
 import { ListingStrengthCard } from "@/components/listing-strength";
+import { OfferHistory } from "@/components/offer-history";
 import { Fact, HeaderAction, InlineNote, ListingStatusBadge, PanelLabel, RowAction, SmallButton, StatusTab, StripStat } from "@/components/panel-kit";
 import { UserAvatar } from "@/components/user-avatar";
 import { ListingQuotaBar, useListingQuota } from "@/components/listing-limit";
@@ -549,6 +550,7 @@ function SellerScreenInner() {
                       <Text style={{ color: colors.primaryDark, fontSize: 12.5, fontWeight: "800" }}>{translateCopy("Mesaj", language)}</Text>
                     </Pressable>
                   </View>
+                  <OfferHistory listingId={o.listingId} buyerId={o.buyerId} currency={l?.currency} viewer="seller" />
                   {counterFor === o.id ? (
                     <View style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
                       <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{`${translateCopy("Karşı teklif tutarın", language)} (${({ USD: "$", EUR: "€" } as Record<string, string>)[l?.currency ?? "TRY"] ?? "₺"})`}</Text>
