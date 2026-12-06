@@ -171,7 +171,9 @@ export function mapPartnershipRow(row: Record<string, any>): Partnership {
     agreedBonusQuota: optNumber(row.agreed_bonus_quota),
     agreedAt: day(row.agreed_at),
     proposedCommissionValue: optNumber(row.proposed_commission_value),
-    endedAt: day(row.ended_at)
+    endedAt: day(row.ended_at),
+    // Ortaklık bitişi (tam zaman damgası; yalnız satıcı set_partnership_end ile değiştirir).
+    endsAt: row.ends_at ?? undefined
   };
 }
 

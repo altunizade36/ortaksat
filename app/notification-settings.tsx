@@ -26,5 +26,8 @@ function NotificationSettings(){const store=useStore(),prefs=store.currentUser.p
    {group.types.map(type=><SetToggle key={type.key} label={type.label} dim={!live} disabled={busy||!live} value={notificationTypeFlag(prefs,type.key)&&live} onChange={value=>void change(`notify_type_${type.key}`,value)}/>)}
    {group.key==="messages"&&<SetToggle label="Yalnız uygulama içinde göster" detail="Mesajlar için anlık bildirim (push) gönderilmez." dim={!live} disabled={busy||!live} value={prefs.notify_message_inapp_only===true} onChange={value=>void change("notify_message_inapp_only",value)}/>}
   </SetSection>;})}
+  <SetSection title="Özetler" hint="Her pazartesi sabah, o hafta hareket olduysa tek bir uygulama içi bildirim gelir. E-posta gönderilmez." style={{opacity:allOff?0.55:1}}>
+   <SetToggle first icon="calendar-week" label="Haftalık özet" detail="İlan görüntülenmeleri, yeni mesajlar, ortaklık başvuruları ve müşteri taleplerinin sayısı." dim={allOff} disabled={busy||allOff} value={prefs.weeklyDigest!==false&&!allOff} onChange={value=>void change("weeklyDigest",value)}/>
+  </SetSection>
  </SetPage></MobileScreen>;
 }

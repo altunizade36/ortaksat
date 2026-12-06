@@ -143,6 +143,8 @@ export type Partnership = {
   // Ortağın başvururken önerdiği komisyon (ilanın komisyon türüyle aynı birim). Yalnız onay bekleyen
   // başvuruda anlamlıdır; satıcı "öneriyle kabul" ederse ortağa özel oran olarak yazılır.
   proposedCommissionValue?: number;
+  /** Ortaklığın bitiş anı (ISO). Yoksa süresiz. Gece görevi süresi dolanı 'completed' yapar. */
+  endsAt?: string;
   // Ortaklığın bittiği gün (sonlandırma / ayrılma / ret / engel) — sunucu yazar.
   endedAt?: string;
 };

@@ -13,6 +13,7 @@ const discover: Item[] = [
   { label: "İlanları keşfet", href: "/explore", icon: "magnify" },
   { label: "Ortak satış fırsatları", href: "/partner", icon: "handshake-outline" },
   { label: "Tüm kategoriler", href: "/kategoriler", icon: "view-grid-outline" },
+  { label: "İlan haritası", href: "/harita" as Href, icon: "map-marker-radius-outline" },
   { label: "Nasıl çalışır?", href: "/nasil-calisir", icon: "help-circle-outline" },
 ];
 // Uygulamadaki yan menüyle (components/mobile/drawer.tsx) aynı hedefler — web-mobilde eksik kalmasın.
