@@ -5,6 +5,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons as Icon } from "@/components/icons";
 import { colors } from "@/components/colors";
 import { moneyIn } from "@/lib/format";
+import { OfferHistory } from "@/components/offer-history";
 import { translateCopy, useLanguage } from "@/lib/i18n";
 import { isPartnershipConversation } from "@/lib/inbox-model";
 import { isMobileApp } from "@/lib/mobile-app";
@@ -75,6 +76,7 @@ export function ConversationOfferCard({ conversation, listing }: { conversation:
       <Pressable accessibilityRole="button" accessibilityLabel={tr("Karşı teklifi gönder")} disabled={disabled} onPress={() => void sendCounter()} style={{ minHeight: 42, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, backgroundColor: colors.primaryDark, opacity: disabled ? 0.5 : 1 }}><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "600" }}>{tr(busy ? "Gönderiliyor…" : "Gönder")}</Text></Pressable>
     </View> : null}
     {error ? <Text accessibilityRole="alert" style={{ color: colors.accent, fontSize: 12 }}>{error}</Text> : null}
+    <OfferHistory listingId={offer.listingId} buyerId={offer.buyerId} currency={listing.currency} viewer={offer.sellerId === currentUser.id ? "seller" : "buyer"} />
     <Link href={manageHref as never} style={{ color: colors.primaryDark, fontSize: 11 }}>{tr("Teklifleri yönet")}</Link>
     {offer.status === "accepted" ? <Text style={{ color: colors.muted, fontSize: 10, lineHeight: 15 }}>{tr("Kabul, ödeme veya teslimatın tamamlandığı anlamına gelmez.")}</Text> : null}
   </View>;

@@ -22,13 +22,13 @@ const KIND: Record<string, { icon: keyof typeof Icon.glyphMap; tint: string }> =
 };
 
 function label(s: Step, viewer: "buyer" | "seller") {
-  const who = s.actor === viewer ? "Sen" : s.actor === "buyer" ? "Alıcı" : "Satıcı";
+  const me = s.actor === viewer, who = s.actor === "buyer" ? "Alıcı" : "Satıcı";
   switch (s.kind) {
-    case "offer": return `${who} teklif verdi`;
-    case "counter": return `${who} karşı teklif verdi`;
-    case "accepted": return `${who} kabul etti`;
-    case "rejected": return `${who} reddetti`;
-    case "withdrawn": return `${who} teklifi geri çekti`;
+    case "offer": return me ? "Teklif verdin" : `${who} teklif verdi`;
+    case "counter": return me ? "Karşı teklif verdin" : `${who} karşı teklif verdi`;
+    case "accepted": return me ? "Kabul ettin" : `${who} kabul etti`;
+    case "rejected": return me ? "Reddettin" : `${who} reddetti`;
+    case "withdrawn": return me ? "Teklifi geri çektin" : `${who} teklifi geri çekti`;
     default: return who;
   }
 }
@@ -86,7 +86,6 @@ export function OfferHistory({ listingId, buyerId, currency, viewer, indent = 0 
                       {s.amount != null && s.kind !== "withdrawn" ? <Text style={{ fontVariant: ["tabular-nums"], fontWeight: "900" }}> · {moneyIn(Number(s.amount), currency)}</Text> : null}
                     </Text>
                     <Text style={{ color: colors.muted, fontSize: 11.5 }}>{when(s.created_at)}</Text>
-                    {s.note && s.kind === "offer" ? <Text numberOfLines={3} style={{ color: colors.muted, fontSize: 12, fontStyle: "italic" }}>“{s.note}”</Text> : null}
                   </View>
                 </View>
               );
