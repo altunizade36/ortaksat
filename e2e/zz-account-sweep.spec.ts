@@ -43,7 +43,8 @@ test("girişli ekran taraması (masaüstü + telefon)", async ({ browser }) => {
   await runSql(`insert into follows (follower_id, seller_id) values ('${me}', '${other}') on conflict do nothing;`); // takip şeridi
   const report: unknown[] = [];
 
-  for (const vp of [{ name: "desk", width: 1440, height: 900, mobile: false }, { name: "phone", width: 390, height: 844, mobile: true }]) {
+  // SWEEP_VP=phone|desk → yalnız o görünüm (uygulama önizlemesinde masaüstü anlamsız ve yavaş).
+  for (const vp of [{ name: "desk", width: 1440, height: 900, mobile: false }, { name: "phone", width: 390, height: 844, mobile: true }].filter((v) => !process.env.SWEEP_VP || v.name === process.env.SWEEP_VP)) {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: process.env.SWEEP_TALL ? Number(process.env.SWEEP_TALL) : vp.height }, isMobile: vp.mobile, hasTouch: vp.mobile, locale: "tr-TR" });
     const session = await sessionJson(email);
     const key = `sb-${new URL(process.env.E2E_SUPABASE_URL || "https://akyzzdwbzgsnhdircuce.supabase.co").hostname.split(".")[0]}-auth-token`;

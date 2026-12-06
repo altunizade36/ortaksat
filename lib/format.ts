@@ -54,7 +54,16 @@ export function moneyIn(value: number, currency?: string | null) {
   return `${sym}${groupThousands(value)}`;
 }
 
+/** Eski kayıtlarda %90 üstü oran var (satıcı ₺ yazmak isterken % seçmiş; yeni girişte sunucu engelliyor).
+ *  Böyle oranla tutar HESAPLANMAZ (₺500'lük ilana ₺1.750 komisyon çıkıyordu) ve sıralamalarda öne geçmez. */
+export function hasValidCommission(listing: Pick<Listing, "commissionType" | "commissionValue">) {
+  const v = listing.commissionValue;
+  if (!Number.isFinite(v) || v < 0) return false;
+  return listing.commissionType !== "rate" || v <= 90;
+}
+
 export function commissionText(listing: Listing) {
+  if (!hasValidCommission(listing)) return localize("Komisyonu satıcıya sor", "Ask the seller about commission");
   if (listing.commissionType === "rate") {
     return localize(`%${listing.commissionValue} komisyon`, `${listing.commissionValue}% commission`);
   }
@@ -65,6 +74,7 @@ export function commissionText(listing: Listing) {
 }
 
 export function commissionAmount(listing: Listing) {
+  if (!hasValidCommission(listing)) return 0;
   if (listing.commissionType === "rate") {
     return Math.round((listing.price * listing.commissionValue) / 100);
   }
@@ -78,6 +88,7 @@ export function commissionAmount(listing: Listing) {
  * Fiyat 0/eksikse 0 döner. Tek kaynak — ana sayfa filtre/sıralamaları buradan okur.
  */
 export function commissionRatePct(listing: Listing) {
+  if (!hasValidCommission(listing)) return 0;
   if (listing.commissionType === "rate") return listing.commissionValue;
   return listing.price > 0 ? Math.round((listing.commissionValue / listing.price) * 100) : 0;
 }
