@@ -25,6 +25,7 @@ assert.equal(target('message',{conversationId:'missing',listingId:listing.id}).h
 assert.equal(target('message',{listingId:listing.id}).href,'/chat/chat-one');
 assert.equal(target('message').href,'/messages');
 assert.equal(target('offer',{listingId:listing.id}).href,'/offers');
+assert.equal(target('system',{kind:'weekly_digest'}).href,'/seller');
 assert.equal(target('application',{partnershipId:partnership.id}).href,'/partnership/partner-one');
 assert.equal(target('application',{partnershipId:partnership.id},{...context,userId:'outsider'}),null);
 assert.equal(target('application',{requestId:'request'}).href,'/ortak-araniyor');

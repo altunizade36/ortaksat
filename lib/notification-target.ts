@@ -16,6 +16,8 @@ export function notificationTarget(n: Pick<Notification, "type" | "metadata">, c
   if (meta?.ticketId) return { href: "/support", label: "Destek Taleplerimi Aç" };
   if (meta?.reportId) return meta.kind === "report" ? { href: "/admin?section=complaints", label: "Şikâyetleri İncele" } : { href: "/reports", label: "Şikâyetlerimi Aç" };
   if (n.type === "offer") return { href: "/offers", label: "Teklifleri Aç" };
+  // Haftalık özet (Pzt 09:00): görüntülenme/talep sayıları satıcı panelinde.
+  if (meta?.kind === "weekly_digest") return { href: "/seller", label: "İlanlarımı Aç" };
   if (meta?.partnershipId) {
     const partnership = context.partnerships.find(p => p.id === meta.partnershipId);
     const listing = context.listings.find(l => l.id === partnership?.listingId);

@@ -1,4 +1,5 @@
 import { PartnerInvitesPanel } from "@/components/partner-invites";
+import { PartnershipEndsTag } from "@/components/partnership-terms";
 import { marketplaceCardGrid } from "@/lib/card-layout";
 import { TrustEntry } from "@/components/trust/entry";
 import { PartnershipWebLayout } from "@/components/partnership-web-layout";
@@ -414,6 +415,7 @@ export function MobilePartnershipHub() {
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: stageInk[stage.tone] }} />
                 <Text style={{ color: stageInk[stage.tone], fontSize: 11, fontWeight: "800" }}>{stage.label}</Text>
               </View>
+              {active && <PartnershipEndsTag endsAt={p.endsAt} />}
             </View>
             <Text numberOfLines={1} style={ms.muted}>
               {asOwner ? "Ortak" : "Satıcı"}: {other?.name || "Kullanıcı"}

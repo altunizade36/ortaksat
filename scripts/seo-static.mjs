@@ -101,6 +101,12 @@ const ROUTES = {
       "OrtakSat'taki tüm kategorileri keşfet: emlak, vasıta, elektronik, moda, ev & yaşam, anne & bebek, spor ve daha fazlası. İlan ver ya da ortak ol, kazan.",
     canonical: "/kategoriler"
   },
+  "harita.html": {
+    title: "İlan haritası — İllere göre ilanlar | OrtakSat",
+    description:
+      "Türkiye genelinde OrtakSat ilanlarının illere göre dağılımı. Haritada bir ile dokun, o ildeki ilanları ve ortaklığa açık fırsatları gör.",
+    canonical: "/harita"
+  },
   // /ortaklar dizini — export yolu belirsiz (folder-index) → iki olası dosya adı da tanımlı, patch()
   // var olanı yamalar, olmayan sessizce atlanır.
   "ortaklar.html": {

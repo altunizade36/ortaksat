@@ -66,6 +66,7 @@ const STATIC = [
   ["/", "daily", "1.0"],
   ["/explore", "hourly", "0.9"],
   ["/kategoriler", "weekly", "0.8"],
+  ["/harita", "daily", "0.6"],
   // Kategori hub'ları artık main()'de ağaçtan türetilip eklenir (categorySlugsFromTree).
   // NOT: Şehir×kategori sayfaları (kategori/<cat>/<sehir>) sitemap'e YAZILMAZ.
   // Gerçek ilan olmadan bunlar ince/yinelenen içerik (144 near-dup) → SEO riski.

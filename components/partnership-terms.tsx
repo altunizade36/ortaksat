@@ -25,6 +25,20 @@ function daysLeft(iso: string) {
   return Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
 }
 
+/** Ortaklık kartlarında küçük süre etiketi ("12 gün kaldı"); süresiz ortaklıkta hiçbir şey çizmez. */
+export function PartnershipEndsTag({ endsAt }: { endsAt?: string | null }) {
+  if (!endsAt) return null;
+  const left = daysLeft(endsAt);
+  const soon = left <= 7;
+  const text = left > 0 ? `${left} gün kaldı` : "Süresi doldu";
+  return (
+    <View accessibilityLabel={`Ortaklık süresi: ${text}`} style={{ alignItems: "center", backgroundColor: soon ? "#FEF3E2" : "#EEF2FB", borderRadius: 6, flexDirection: "row", gap: 3, paddingHorizontal: 7, paddingVertical: 2 }}>
+      <Icon name="timer-sand" size={11} color={soon ? "#B54708" : "#1D4ED8"} />
+      <Text style={{ color: soon ? "#B54708" : "#1D4ED8", fontSize: 11, fontWeight: "800" }}>{text}</Text>
+    </View>
+  );
+}
+
 export function PartnershipDuration({ partnership, owner }: { partnership: Partnership; owner: boolean }) {
   const [endsAt, setEndsAt] = useState<string | null>(partnership.endsAt ?? null);
   const [busy, setBusy] = useState<string | null>(null);
