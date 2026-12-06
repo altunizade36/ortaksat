@@ -22,6 +22,7 @@ import { downloadCsv } from "@/lib/csv-export";
 import { getDistrict, getProvince } from "@/lib/locations";
 import { computeListingRisk } from "@/lib/risk";
 import { AdminAuditLogSection } from "@/components/admin-audit-log";
+import { StaffSessionsPanel } from "@/components/admin-staff-sessions";
 import { CommandPalette, useCommandShortcut, type CommandItem } from "@/components/admin-command";
 import { AdminPinGate, PinInput, useAdminGate, usePinPrompt } from "@/components/admin-pin-gate";
 import { adminChangePin, lockClock, pinErrorText } from "@/lib/admin-pin";
@@ -1522,6 +1523,9 @@ function AdminScreenInner() {
                   <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                     <ActionButton tone="primary" icon="shield-key-outline" label="Kodu değiştir" busy={pinBusy} disabled={pinOld.length !== 6 || pinNew.length !== 6 || pinNew2.length !== 6} onPress={() => void submitPinChange()} />
                     {pinMsg ? <Text style={{ color: pinMsg.ok ? SUCCESS_INK : colors.accent, flexShrink: 1, fontSize: 12.5, fontWeight: "700" }}>{pinMsg.text}</Text> : null}
+                  </View>
+                  <View style={{ borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 14 }}>
+                    <StaffSessionsPanel askPin={askPin} />
                   </View>
                 </View>
               ) : (

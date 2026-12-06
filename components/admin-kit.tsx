@@ -178,7 +178,7 @@ export function deltaOf(current: number, previous: number): Delta {
  * Sayarak artan değer: "1.234", "₺12.500", "%45" gibi Türkçe gruplu TAM sayıları 0'dan hedefe sayar.
  * Ondalık/kısaltmalı ("₺1,2M") ya da sayı olmayan değerler olduğu gibi yazılır (yanlış ara değer gösterilmez).
  */
-export function CountUp({ value, style }: { value: string; style?: object }) {
+export function CountUp({ value, style, wrap }: { value: string; style?: object; wrap?: boolean }) {
   // İlk çizimde 0'dan, sonraki güncellemelerde (30 sn'lik canlı yenileme) ESKİ değerden yeniye akar.
   const m = /^([^\d]*)(\d{1,3}(?:\.\d{3})*|\d+)([^\d,]*)$/.exec(value);
   const target = m ? Number(m[2].replace(/\./g, "")) : null;
@@ -201,9 +201,10 @@ export function CountUp({ value, style }: { value: string; style?: object }) {
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); from.current = target; };
   }, [target]);
-  if (!m || shown == null) return <Text numberOfLines={1} style={style}>{value}</Text>;
+  const lines = wrap ? undefined : 1;
+  if (!m || shown == null) return <Text numberOfLines={lines} style={style}>{value}</Text>;
   const grouped = String(shown).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return <Text numberOfLines={1} style={style}>{`${m[1]}${grouped}${m[3]}`}</Text>;
+  return <Text numberOfLines={lines} style={style}>{`${m[1]}${grouped}${m[3]}`}</Text>;
 }
 
 let reduceFlag = false;
@@ -235,6 +236,8 @@ export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "br
   const flash = useChangeFlash(value);
   const dFg = good == null ? colors.muted : good ? "#15803D" : colors.accent;
   const dBg = good == null ? colors.surfaceAlt : good ? colors.successSoft : colors.accentSoft;
+  const showSpark = !!spark && spark.length > 1 && spark.some((v) => v > 0);
+  const [sparkW, setSparkW] = useState(0);
   return (
     <Pressable
       accessibilityRole={onPress ? "button" : undefined}
@@ -260,15 +263,18 @@ export function KpiTile({ label, value, sub, icon, delta, deltaLabel, tone = "br
         ) : null}
       </View>
       <Animated.View pointerEvents="none" style={{ backgroundColor: chip.fg, borderRadius: 16, bottom: 0, left: 0, opacity: flash.interpolate({ inputRange: [0, 1], outputRange: [0, 0.09] }), position: "absolute", right: 0, top: 0 }} />
-      <View style={{ alignItems: "flex-end", flexDirection: "row", gap: 8, justifyContent: "space-between" }}>
-        {value == null ? <Text style={{ color: colors.subtle, fontSize: 24, fontWeight: "900" }}>—</Text> : <CountUp value={value} style={{ color: colors.ink, flexShrink: 1, fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.5 }} />}
-        {spark && spark.length > 1 && spark.some((v) => v > 0) ? <Sparkline values={spark} color={chip.fg} width={78} height={28} /> : null}
-      </View>
+      {/* Rakam KENDİ satırında ve asla kırpılmaz (eskiden eğilim çizgisi yanına sıkışıp "4.." yapıyordu). */}
+      {value == null ? <Text style={{ color: colors.subtle, fontSize: 24, fontWeight: "900" }}>—</Text> : <CountUp wrap value={value} style={{ color: colors.ink, fontSize: 24, fontVariant: ["tabular-nums"], fontWeight: "900", letterSpacing: -0.5 }} />}
       <View style={{ gap: 2 }}>
-        <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800" }}>{label}</Text>
-        <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, fontWeight: "600" }}>{value == null ? "veri yok" : delta && deltaLabel ? deltaLabel : sub ?? " "}</Text>
-        {value != null && delta && deltaLabel && sub ? <Text numberOfLines={1} style={{ color: colors.subtle, fontSize: 11, fontWeight: "600" }}>{sub}</Text> : null}
+        <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 12.5, fontWeight: "800", lineHeight: 16 }}>{label}</Text>
+        <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11, fontWeight: "600", lineHeight: 15 }}>{value == null ? "veri yok" : delta && deltaLabel ? deltaLabel : sub ?? " "}</Text>
+        {value != null && delta && deltaLabel && sub ? <Text numberOfLines={2} style={{ color: colors.subtle, fontSize: 11, fontWeight: "600", lineHeight: 15 }}>{sub}</Text> : null}
       </View>
+      {showSpark ? (
+        <View onLayout={(e) => setSparkW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: "auto", width: "100%" }}>
+          {sparkW > 0 ? <Sparkline values={spark!} color={chip.fg} width={sparkW} height={30} /> : <View style={{ height: 30 }} />}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
