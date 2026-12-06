@@ -3,7 +3,7 @@
 **Ortak satış (partner-sales) pazaryeri.** Satıcılar ürün ilanı açar, komisyon belirler; ortaklar bu ürünleri kendi kanallarında tanıtır ve satış gerçekleşince komisyon kazanır. Tek kod tabanından **web + mobil-web + native** çalışır.
 
 - 🌐 **Canlı:** [ortaksat.com](https://www.ortaksat.com) (web, Vercel + Supabase)
-- 📱 **Mobil:** Expo/EAS ile iOS & Android (mağaza yayını hazırlık aşamasında)
+- 📱 **Mobil:** Expo/EAS ile iOS (App Store'da yayında) & Android (Google Play test kanalı)
 
 > **Aracı platform modeli:** OrtakSat para tutmaz, komisyon kesmez, kargo/ödeme yapmaz. Ödeme ve teslimat taraflar arasındadır; platform yalnızca **doğrulanabilir yönlendirme + talep + komisyon takibi** sağlar.
 
@@ -31,7 +31,10 @@ supabase/migrations/ SQL migration'ları (şema + RLS + RPC; sürüm-versiyonlu)
 scripts/             otomasyon (migration uygula, sitemap, OG, advisor, backfill…)
 e2e/                 Playwright uçtan-uca testleri (canlıya karşı)
 public/ assets/      statik varlıklar, ikonlar, maskot/logo
-docs/ store/ types/  dökümantasyon, mağaza varlıkları, tip yardımcıları
+docs/                güncel belgeler (release/, deployment/, database/, trust-v1/…); eski notlar docs/archive/
+store/               mağaza görselleri + Play sayfa metni (play-listing.json)
+types/               tip yardımcıları
+supabase/functions/  Edge Functions (XML akışı, hesap silme, Apple belirteci, profil resmi denetimi…)
 ```
 
 Yerelde üretilen ve **git'e girmeyen** klasörler: `dist-web/` (web derlemesi), `audit/` (yerel çalışma zamanı: `audit/runtime/` içinde Node ve Playwright tarayıcıları; denetim çıktıları), `e2e-artifacts/` (test ekran görüntüleri), `android/` (yerel derleme için üretilen proje), `node_modules/`. Bunlar silinirse yeniden üretilir; `audit/runtime/` silinirse Node ve tarayıcıların yeniden kurulması gerekir.
@@ -105,13 +108,17 @@ npm run backfill:thumbnails  # eksik kart-görsel varyantlarını üret (service
 `master` dalına push → Vercel otomatik build (`build:web`) + deploy. Statik export (SSG) + post-export SEO enjeksiyonu (title/description/canonical/OG, sitemap, IndexNow).
 
 ### Mobil (EAS)
+Uygulamada OTA güncelleme yok: her uygulama değişikliği **yeni mağaza derlemesi** ister. Sürüm `app.json → expo.version`,
+derleme numaraları EAS'ta (`appVersionSource: remote`, `autoIncrement`).
+
 ```bash
-npx eas-cli@latest login && npx eas-cli@latest init   # ilk kurulum
-npm run build:internal     # dahili test build
-npm run build:android      # / build:ios — production build
-npm run submit:android     # / submit:ios — mağazaya gönder
+npm run magazalar          # tüm mağazaların sürüm/inceleme durumu (salt-okunur)
+npm run build:ios          # / build:android — production derlemesi (EAS)
+npm run submit:ios         # / submit:android — derlemeyi mağazaya yükle
+npm run play:dogrula       # Play sayfa metni/görselleri ağa çıkmadan denetle
 ```
-Yayın öncesi kalanlar: `app.json` içindeki `extra.eas.projectId`, mağaza hesapları, cihaz testleri.
+Adım adım akış ve kontrol listesi: [`docs/release/STORE_RELEASE_CHECKLIST.md`](docs/release/STORE_RELEASE_CHECKLIST.md),
+sürüm notları `docs/release/RELEASE_<sürüm>.md`. Mağaza anahtarları depoda değil, `~/.ortaksat-keys` altındadır.
 
 ---
 
